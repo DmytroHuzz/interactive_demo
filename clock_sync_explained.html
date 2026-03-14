@@ -1,0 +1,1029 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Clock Synchronization — Visual Explainer</title>
+<style>
+/* ─── Reset & Base ────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: 'Inter', -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  background: #f5f6f8;
+  color: #1e2328;
+  line-height: 1.5;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 32px 20px 48px;
+}
+
+/* ─── Typography ──────────────────────────────────────────────── */
+h1 {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  margin-bottom: 4px;
+  color: #111;
+}
+.page-subtitle {
+  font-size: 13px;
+  color: #6b7280;
+  margin-bottom: 28px;
+  text-align: center;
+  max-width: 520px;
+}
+.mono { font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace; }
+
+/* ─── Main Scene ──────────────────────────────────────────────── */
+.scene-wrap {
+  width: 100%;
+  max-width: 820px;
+  background: #fff;
+  border: 1px solid #e2e5ea;
+  border-radius: 12px;
+  padding: 28px 24px 20px;
+  margin-bottom: 16px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+}
+#scene { display: block; width: 100%; height: auto; }
+
+/* ─── Narration Banner ────────────────────────────────────────── */
+.narration-wrap {
+  width: 100%;
+  max-width: 820px;
+  background: #fff;
+  border: 1px solid #e2e5ea;
+  border-radius: 10px;
+  padding: 14px 20px;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 58px;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+}
+.nar-badge {
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  background: #4f7df9;
+  border-radius: 5px;
+  padding: 2px 9px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  line-height: 1.5;
+}
+.nar-badge.green { background: #22a065; }
+.nar-badge.orange { background: #e27a3f; }
+.nar-badge.purple { background: #7c5cbf; }
+.nar-badge.gray { background: #9ca3af; }
+.nar-body { display: flex; flex-direction: column; gap: 2px; }
+.nar-title { font-size: 13px; font-weight: 650; color: #111; }
+.nar-desc {
+  font-size: 12px;
+  color: #6b7280;
+  line-height: 1.55;
+}
+.nar-desc b { color: #1e2328; font-weight: 600; }
+.nar-desc .blue { color: #4f7df9; }
+.nar-desc .green { color: #22a065; }
+.nar-desc .orange { color: #e27a3f; }
+.nar-desc .purple { color: #7c5cbf; }
+
+/* ─── Calculation Panel ───────────────────────────────────────── */
+.calc-panel {
+  width: 100%;
+  max-width: 820px;
+  background: #fff;
+  border: 1px solid #e2e5ea;
+  border-radius: 10px;
+  padding: 18px 22px;
+  margin-bottom: 14px;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+  display: none;
+}
+.calc-panel.visible { display: block; }
+.calc-panel h2 {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: #9ca3af;
+  margin-bottom: 12px;
+}
+.calc-row {
+  padding: 8px 0;
+  border-bottom: 1px solid #f0f1f3;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+.calc-row.show { opacity: 1; }
+.calc-row:last-child { border-bottom: none; }
+.calc-row-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #9ca3af;
+  margin-bottom: 3px;
+}
+.calc-row-formula {
+  font-size: 13px;
+  color: #4b5563;
+  line-height: 1.65;
+  font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+}
+.calc-row-formula .num { color: #111; font-weight: 600; }
+.calc-row-formula .result { color: #7c5cbf; font-weight: 700; }
+.calc-row-formula .eq { color: #9ca3af; }
+.calc-row-formula .note { font-family: inherit; font-size: 12px; color: #9ca3af; font-style: italic; font-weight: 400; }
+
+/* ─── Takeaway ────────────────────────────────────────────────── */
+.takeaway {
+  width: 100%;
+  max-width: 820px;
+  background: linear-gradient(135deg, #f0f4ff, #f5f0ff);
+  border: 1px solid #ddd5f3;
+  border-radius: 10px;
+  padding: 16px 22px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  color: #4b3a78;
+  line-height: 1.6;
+  display: none;
+  text-align: center;
+}
+.takeaway.visible { display: block; }
+.takeaway strong { font-weight: 700; }
+
+/* ─── Controls ────────────────────────────────────────────────── */
+.controls {
+  width: 100%;
+  max-width: 820px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+}
+.btn-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.slider-row {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+}
+.slider-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.slider-group label {
+  font-size: 11px;
+  color: #6b7280;
+  white-space: nowrap;
+}
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 90px;
+  height: 4px;
+  background: #e2e5ea;
+  border-radius: 2px;
+  outline: none;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #4f7df9;
+  cursor: pointer;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px #4f7df9;
+}
+.slider-val {
+  font-size: 11px;
+  font-family: 'SF Mono', monospace;
+  color: #4f7df9;
+  min-width: 42px;
+  text-align: right;
+}
+button {
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 7px 16px;
+  border: 1px solid #d1d5db;
+  border-radius: 7px;
+  background: #fff;
+  color: #374151;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+button:hover { background: #f9fafb; border-color: #9ca3af; }
+button.primary { background: #4f7df9; color: #fff; border-color: #4f7df9; }
+button.primary:hover { background: #3b6de8; }
+button:disabled { opacity: 0.4; cursor: default; }
+.toggle-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 11px;
+  color: #6b7280;
+}
+.toggle-row input[type="checkbox"] { accent-color: #4f7df9; }
+
+/* ─── Legend ───────────────────────────────────────────────────── */
+.legend {
+  width: 100%;
+  max-width: 820px;
+  margin-top: 8px;
+  display: flex;
+  gap: 20px;
+  justify-content: center;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: #9ca3af;
+}
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.legend-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+/* ─── Animations ──────────────────────────────────────────────── */
+@keyframes pkt-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+.pkt-anim { animation: pkt-pulse 0.7s ease-in-out infinite; }
+</style>
+</head>
+<body>
+
+<h1>How Clock Synchronization Works</h1>
+<p class="page-subtitle">
+  Two machines can estimate their clock difference by exchanging timestamped messages.
+  Step through the process below, or let it play automatically.
+</p>
+
+<!-- Scene -->
+<div class="scene-wrap">
+  <svg id="scene" viewBox="0 0 780 340" xmlns="http://www.w3.org/2000/svg"></svg>
+</div>
+
+<!-- Narration -->
+<div class="narration-wrap" id="narration">
+  <span class="nar-badge gray" id="nar-badge">Ready</span>
+  <div class="nar-body">
+    <span class="nar-title" id="nar-title">Press "Next Step" or "Auto Play" to begin</span>
+    <span class="nar-desc" id="nar-desc">The two machines start with different clocks. We'll walk through a four-timestamp exchange to synchronize them.</span>
+  </div>
+</div>
+
+<!-- Calculations -->
+<div class="calc-panel" id="calc-panel">
+  <h2>Calculation</h2>
+  <div class="calc-row" id="cr-timestamps">
+    <div class="calc-row-label">Collected timestamps</div>
+    <div class="calc-row-formula">
+      t1 = <span class="num" id="cv-t1">?</span> &nbsp;
+      t2 = <span class="num" id="cv-t2">?</span> &nbsp;
+      t3 = <span class="num" id="cv-t3">?</span> &nbsp;
+      t4 = <span class="num" id="cv-t4">?</span>
+    </div>
+  </div>
+  <div class="calc-row" id="cr-problem">
+    <div class="calc-row-label">The problem — why can't we just compare clocks?</div>
+    <div class="calc-row-formula">
+      (t2 − t1) <span class="eq">=</span> <span class="num" id="cv-t2mt1-naive">?</span>
+      <span class="note"> &nbsp;← this is NOT the offset; it's offset + one-way network delay</span><br>
+      (t3 − t4) <span class="eq">=</span> <span class="num" id="cv-t3mt4-naive">?</span>
+      <span class="note"> &nbsp;← also wrong; it's −offset − return delay</span><br>
+      <span class="note">We don't know how long each leg takes — the one-way delay is unknown!</span>
+    </div>
+  </div>
+  <div class="calc-row" id="cr-offset">
+    <div class="calc-row-label">The trick — average both directions so unknown delays cancel out</div>
+    <div class="calc-row-formula">
+      offset <span class="eq">=</span> ((t2 − t1) + (t3 − t4)) / 2<br>
+      <span class="eq">=</span> (<span class="num" id="cv-t2mt1">?</span> + <span class="num" id="cv-t3mt4">?</span>) / 2
+      <span class="eq">=</span> <span class="result" id="cv-offset">?</span>
+      <br><span class="note">Forward difference (offset + delay→) and reverse (−offset − delay←) are averaged.<br>If delays are symmetric, they cancel perfectly and we get the true offset.</span>
+    </div>
+  </div>
+  <div class="calc-row" id="cr-rtt">
+    <div class="calc-row-label">How confident are we? — round-trip delay as a quality measure</div>
+    <div class="calc-row-formula">
+      RTT <span class="eq">=</span> (t4 − t1) − (t3 − t2)<br>
+      <span class="eq">=</span> (<span class="num" id="cv-t4mt1">?</span>) − (<span class="num" id="cv-t3mt2">?</span>)
+      <span class="eq">=</span> <span class="result" id="cv-rtt">?</span>
+      <br><span class="note">RTT is not used in the offset formula — it tells us the maximum possible error (RTT/2).<br>A smaller RTT means a tighter bound on accuracy. NTP picks the sample with the lowest RTT.</span>
+    </div>
+  </div>
+  <div class="calc-row" id="cr-check">
+    <div class="calc-row-label">Accuracy check</div>
+    <div class="calc-row-formula">
+      True offset: <span class="num" id="cv-true">?</span> &nbsp;|&nbsp;
+      Estimated: <span class="num" id="cv-est">?</span> &nbsp;|&nbsp;
+      Error: <span class="result" id="cv-err">?</span>
+      <span class="note" id="cv-err-note"></span>
+    </div>
+  </div>
+</div>
+
+<!-- Takeaway -->
+<div class="takeaway" id="takeaway">
+  <strong>Key insight:</strong> We can't observe the offset directly because every comparison includes unknown network delay.
+  By averaging both directions, the delays cancel (assuming symmetry).
+  The round-trip delay isn't part of the offset formula — it measures <em>how trustworthy</em> the estimate is.
+  Try making delays asymmetric (Delay → ≠ Delay ←) to see when the estimate breaks down.
+</div>
+
+<!-- Controls -->
+<div class="controls">
+  <div class="btn-row">
+    <button id="btn-next" class="primary">Next Step</button>
+    <button id="btn-replay">Replay</button>
+  </div>
+  <div class="toggle-row">
+    <label><input type="checkbox" id="chk-auto"> Auto-play</label>
+    <label>Speed:
+      <input type="range" id="ctrl-speed" min="0.3" max="3" step="0.1" value="1" style="width:60px;">
+      <span class="slider-val" id="val-speed">1.0×</span>
+    </label>
+  </div>
+  <div class="slider-row">
+    <div class="slider-group">
+      <label>Offset</label>
+      <input type="range" id="ctrl-offset" min="-400" max="400" step="10" value="200">
+      <span class="slider-val" id="val-offset">200</span>
+    </div>
+    <div class="slider-group">
+      <label>Delay →</label>
+      <input type="range" id="ctrl-fwd" min="30" max="400" step="10" value="120">
+      <span class="slider-val" id="val-fwd">120</span>
+    </div>
+    <div class="slider-group">
+      <label>Delay ←</label>
+      <input type="range" id="ctrl-rev" min="30" max="400" step="10" value="120">
+      <span class="slider-val" id="val-rev">120</span>
+    </div>
+  </div>
+</div>
+
+<!-- Legend -->
+<div class="legend">
+  <div class="legend-item"><span class="legend-swatch" style="background:#4f7df9;"></span> Local clock</div>
+  <div class="legend-item"><span class="legend-swatch" style="background:#22a065;"></span> Reference clock</div>
+  <div class="legend-item"><span class="legend-swatch" style="background:#e27a3f;"></span> Message packet</div>
+  <div class="legend-item"><span class="legend-swatch" style="background:#7c5cbf;"></span> Calculated result</div>
+</div>
+
+<script>
+/* ================================================================
+   SIMULATION MODEL
+   ================================================================ */
+var params = {
+  trueOffset: 200,   // Local clock ahead of Reference by this many ms
+  delayFwd: 120,     // Local → Reference one-way delay (ms)
+  delayRev: 120,     // Reference → Local one-way delay (ms)
+  speed: 1,          // animation speed multiplier
+};
+
+// Reference clock runs in real time; Local clock = Reference + trueOffset − appliedCorrection
+var refClock = 0;
+var appliedCorrection = 0;
+var lastReal = null;
+
+// Four timestamps
+var t1 = null, t2 = null, t3 = null, t4 = null;
+
+function localClock() { return refClock + params.trueOffset - appliedCorrection; }
+
+/* ================================================================
+   STEP MACHINE
+   Steps:
+     0 — idle/initial (show mismatch)
+     1 — Local sends request → packet flies → Reference receives
+         (records t1, animates flight, records t2)  [one click]
+     2 — Reference sends reply → packet flies → Local receives
+         (records t3, animates flight, records t4)  [one click]
+     3 — show calculations     (animated reveal)
+     4 — adjust Local clock    (animated)
+     5 — done
+
+   Within steps 1 and 2 there are sub-phases:
+     'send'  — brief pause showing the send event
+     'fly'   — packet in flight
+     'recv'  — brief pause showing the receive event
+   The sub-phases advance automatically; no extra click needed.
+   ================================================================ */
+var step = 0;
+var subPhase = 'idle'; // 'idle' | 'send' | 'fly' | 'recv' | 'done'
+var animProgress = 0;
+var animDuration = 0;
+var animStart = 0;
+var autoPlay = false;
+var autoTimer = null;
+
+var ANIM_BASE = 1400;
+
+function canAdvance() { return step < 5; }
+
+// Pre-compute all 4 timestamps deterministically from params.
+// This avoids real-clock drift corrupting values during animation.
+function precomputeTimestamps() {
+  // Snapshot current clocks
+  var refSnap = refClock;
+  var localSnap = localClock();
+  // t1: Local clock at send time
+  t1 = localSnap;
+  // After delayFwd real ms, Reference clock reads:
+  t2 = refSnap + params.delayFwd;
+  // Server processing ≈ 0, so t3 = t2
+  t3 = t2;
+  // After delayRev more real ms, Local clock reads:
+  t4 = localSnap + params.delayFwd + params.delayRev;
+}
+
+function advanceStep() {
+  if (!canAdvance()) return;
+  // Don't allow advancing while a sub-phase animation is still running
+  if ((step === 1 || step === 2) && subPhase !== 'done' && subPhase !== 'idle') return;
+  step++;
+  animProgress = 0;
+  animStart = performance.now();
+
+  switch (step) {
+    case 1: // Local sends → flight → Reference receives (t1, t2)
+      precomputeTimestamps();
+      subPhase = 'send';
+      animDuration = 500 / params.speed;
+      setNarration('1', '', 'Local sends sync request',
+        'The Local machine reads its clock: <b class="blue">t1 = ' + ms(t1) + '</b> and sends a request to the Reference.');
+      break;
+
+    case 2: // Reference replies → flight → Local receives (t3, t4)
+      subPhase = 'send';
+      animDuration = 500 / params.speed;
+      setNarration('2', 'green', 'Reference sends reply',
+        'The Reference stamps <b class="green">t3 = ' + ms(t3) + '</b> and sends the reply carrying t2 and t3 back to the Local.');
+      break;
+
+    case 3: // calculations reveal
+      subPhase = 'idle';
+      animDuration = 4200 / params.speed;
+      setNarration('3', 'purple', 'Why can\'t we just compare clocks?',
+        'Subtracting timestamps directly mixes up <em>clock offset</em> with <em>network delay</em>. We need a trick to separate them.');
+      showTimestampTable();
+      revealCalc();
+      break;
+
+    case 4: // adjust clock
+      var est = estimateOffset();
+      appliedCorrection -= est.offset;
+      animDuration = 1200 / params.speed;
+      setNarration('\u2713', 'purple', 'Clock adjusted',
+        'The Local clock is shifted by <b class="purple">' + ms(est.offset) + '</b>. After correction the remaining error is <b class="purple">' + ms(est.offset - (-params.trueOffset)) + '</b>.');
+      break;
+
+    case 5: // done
+      animDuration = 0;
+      setNarration('\u2713', 'gray', 'Synchronization complete',
+        'The exchange is finished. You can adjust parameters and <b>Replay</b> to explore how delay asymmetry affects accuracy.');
+      document.getElementById('takeaway').classList.add('visible');
+      break;
+  }
+
+  updateResultsUI();
+  scheduleAutoNext();
+}
+
+// Handle sub-phase transitions within steps 1 and 2
+function advanceSubPhase() {
+  if (step === 1) {
+    if (subPhase === 'send') {
+      // Start flight →
+      subPhase = 'fly';
+      animProgress = 0;
+      animStart = performance.now();
+      animDuration = (params.delayFwd / 120) * ANIM_BASE / params.speed;
+      setNarration('1', '', 'Request in transit →',
+        'The sync request travels through the network. One-way delay: <b>' + ms(params.delayFwd) + '</b>.');
+    } else if (subPhase === 'fly') {
+      // Arrive: show t2
+      subPhase = 'recv';
+      animProgress = 0;
+      animStart = performance.now();
+      animDuration = 600 / params.speed;
+      setNarration('1', 'green', 'Reference receives request',
+        'The Reference records its clock: <b class="green">t2 = ' + ms(t2) + '</b>. Two timestamps collected so far.');
+    } else if (subPhase === 'recv') {
+      subPhase = 'done';
+    }
+  } else if (step === 2) {
+    if (subPhase === 'send') {
+      subPhase = 'fly';
+      animProgress = 0;
+      animStart = performance.now();
+      animDuration = (params.delayRev / 120) * ANIM_BASE / params.speed;
+      setNarration('2', 'orange', 'Reply in transit ←',
+        'The reply travels back carrying t2 and t3. Return delay: <b>' + ms(params.delayRev) + '</b>.');
+    } else if (subPhase === 'fly') {
+      subPhase = 'recv';
+      animProgress = 0;
+      animStart = performance.now();
+      animDuration = 600 / params.speed;
+      setNarration('2', '', 'Local receives reply',
+        'The Local records <b class="blue">t4 = ' + ms(t4) + '</b>. All four timestamps are now collected!');
+    } else if (subPhase === 'recv') {
+      subPhase = 'done';
+    }
+  }
+}
+
+function estimateOffset() {
+  if (t1 == null || t2 == null || t3 == null || t4 == null) return { rtt: 0, offset: 0 };
+  var rtt = (t4 - t1) - (t3 - t2);
+  var offset = ((t2 - t1) + (t3 - t4)) / 2;
+  return { rtt: rtt, offset: offset };
+}
+
+function resetAll() {
+  step = 0;
+  subPhase = 'idle';
+  refClock = 1000;
+  appliedCorrection = 0;
+  lastReal = null;
+  t1 = t2 = t3 = t4 = null;
+  animProgress = 0;
+  if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; }
+  hideCalc();
+  document.getElementById('takeaway').classList.remove('visible');
+  setNarration('Ready', 'gray', 'Press "Next Step" or enable "Auto-play"',
+    'The two machines start with different clocks. We\'ll walk through a four-timestamp exchange to synchronize them.');
+  updateResultsUI();
+}
+
+function scheduleAutoNext() {
+  if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; }
+  if (!autoPlay || !canAdvance()) return;
+  // For steps with sub-phases, compute total duration of all sub-phases
+  var wait;
+  if (step === 1) {
+    var sendDur = 500 / params.speed;
+    var flyDur = (params.delayFwd / 120) * ANIM_BASE / params.speed;
+    var recvDur = 600 / params.speed;
+    wait = sendDur + flyDur + recvDur + 600 / params.speed;
+  } else if (step === 2) {
+    var sendDur2 = 500 / params.speed;
+    var flyDur2 = (params.delayRev / 120) * ANIM_BASE / params.speed;
+    var recvDur2 = 600 / params.speed;
+    wait = sendDur2 + flyDur2 + recvDur2 + 600 / params.speed;
+  } else {
+    wait = animDuration + 600 / params.speed;
+  }
+  autoTimer = setTimeout(function() { advanceStep(); }, wait);
+}
+
+/* ================================================================
+   HELPERS
+   ================================================================ */
+function ms(v) { return v == null ? '—' : v.toFixed(1) + ' ms'; }
+
+function setNarration(badge, color, title, descHtml) {
+  document.getElementById('nar-badge').textContent = badge;
+  document.getElementById('nar-badge').className = 'nar-badge' + (color ? ' ' + color : '');
+  document.getElementById('nar-title').textContent = title;
+  document.getElementById('nar-desc').innerHTML = descHtml;
+}
+
+/* ================================================================
+   CALCULATION PANEL
+   ================================================================ */
+function hideCalc() {
+  document.getElementById('calc-panel').classList.remove('visible');
+  var rows = document.querySelectorAll('.calc-row');
+  for (var i = 0; i < rows.length; i++) rows[i].classList.remove('show');
+}
+
+function showTimestampTable() {
+  document.getElementById('calc-panel').classList.add('visible');
+  document.getElementById('cv-t1').textContent = ms(t1);
+  document.getElementById('cv-t2').textContent = ms(t2);
+  document.getElementById('cv-t3').textContent = ms(t3);
+  document.getElementById('cv-t4').textContent = ms(t4);
+  document.getElementById('cr-timestamps').classList.add('show');
+}
+
+function revealCalc() {
+  var est = estimateOffset();
+  var t4mt1 = t4 - t1, t3mt2 = t3 - t2;
+  var t2mt1 = t2 - t1, t3mt4 = t3 - t4;
+
+  // Problem row — naive comparisons
+  document.getElementById('cv-t2mt1-naive').textContent = ms(t2mt1);
+  document.getElementById('cv-t3mt4-naive').textContent = ms(t3mt4);
+
+  // Offset row
+  document.getElementById('cv-t2mt1').textContent = ms(t2mt1);
+  document.getElementById('cv-t3mt4').textContent = ms(t3mt4);
+  document.getElementById('cv-offset').textContent = ms(est.offset);
+
+  // RTT row
+  document.getElementById('cv-t4mt1').textContent = ms(t4mt1);
+  document.getElementById('cv-t3mt2').textContent = ms(t3mt2);
+  document.getElementById('cv-rtt').textContent = ms(est.rtt);
+
+  // Accuracy row
+  document.getElementById('cv-true').textContent = ms(params.trueOffset);
+  document.getElementById('cv-est').textContent = ms(est.offset);
+  var err = est.offset - (-params.trueOffset);
+  document.getElementById('cv-err').textContent = ms(err);
+  if (Math.abs(err) < 0.5) {
+    document.getElementById('cv-err-note').textContent = ' — symmetric delays → perfect estimate!';
+  } else {
+    document.getElementById('cv-err-note').textContent = ' — caused by asymmetric delays (' + params.delayFwd + ' vs ' + params.delayRev + ' ms). Max possible error: RTT/2 = ' + ms(est.rtt / 2);
+  }
+
+  // Sequenced reveal: problem → offset → rtt → accuracy
+  var ids = ['cr-problem', 'cr-offset', 'cr-rtt', 'cr-check'];
+  var spacing = 900 / params.speed;
+  for (var i = 0; i < ids.length; i++) {
+    (function(id, delay) {
+      setTimeout(function() {
+        document.getElementById(id).classList.add('show');
+        // Update narration as rows reveal
+        if (id === 'cr-problem') {
+          setNarration('3', 'purple', 'The problem: clock differences include delay',
+            '(t2 − t1) = offset + network delay. We can\'t separate them with one measurement alone.');
+        } else if (id === 'cr-offset') {
+          setNarration('3', 'purple', 'The trick: average both directions',
+            'Forward delay and return delay cancel when averaged — giving us the offset. This works perfectly when delays are symmetric.');
+        } else if (id === 'cr-rtt') {
+          setNarration('3', 'purple', 'RTT: a confidence measure, not an input',
+            'The round-trip time isn\'t used in the offset formula. It tells us how <em>uncertain</em> our estimate could be (max error = RTT/2).');
+        } else if (id === 'cr-check') {
+          setNarration('\u2713', 'purple', 'Accuracy check',
+            'Compare the estimate against the true offset. If delays are asymmetric, the error is (delay→ − delay←) / 2.');
+        }
+      }, delay);
+    })(ids[i], spacing * (i + 1));
+  }
+}
+
+function updateResultsUI() {
+  document.getElementById('btn-next').disabled = !canAdvance();
+}
+
+/* ================================================================
+   SVG RENDERING
+   ================================================================ */
+var SVG_NS = 'http://www.w3.org/2000/svg';
+var scene = document.getElementById('scene');
+
+// Layout
+var SL = {
+  // Device panels
+  localX: 130, refX: 650, devY: 80, devW: 180, devH: 140, devR: 12,
+  // Network line
+  netY: 150,
+  // Clock digit position (center of device)
+  clockDy: 20,
+  // Timestamp dots Y offsets
+  tsY1: 115, tsY4: 185,    // t1 and t4 on Local side
+  tsY2: 115, tsY3: 185,    // t2 and t3 on Reference side
+};
+SL.localCx = SL.localX;
+SL.refCx = SL.refX;
+SL.netX1 = SL.localX + SL.devW / 2 + 8;
+SL.netX2 = SL.refX - SL.devW / 2 - 8;
+
+// Persistent elements
+var elLocalClock, elRefClock, elLocalLabel, elRefLabel, elDynGroup;
+var elOffsetBadge;
+
+function buildScene() {
+  scene.innerHTML = '';
+
+  // Background grid
+  var bg = svgEl('g', { opacity: 0.35 });
+  for (var x = 0; x <= 780; x += 40)
+    bg.appendChild(svgEl('line', { x1: x, y1: 0, x2: x, y2: 340, stroke: '#e2e5ea', 'stroke-width': 0.5 }));
+  for (var y = 0; y <= 340; y += 40)
+    bg.appendChild(svgEl('line', { x1: 0, y1: y, x2: 780, y2: y, stroke: '#e2e5ea', 'stroke-width': 0.5 }));
+  scene.appendChild(bg);
+
+  // Network line
+  scene.appendChild(svgEl('line', {
+    x1: SL.netX1, y1: SL.netY, x2: SL.netX2, y2: SL.netY,
+    stroke: '#d1d5db', 'stroke-width': 2, 'stroke-dasharray': '6 4'
+  }));
+  // "network" label
+  var netLabel = svgText((SL.netX1 + SL.netX2) / 2, SL.netY - 12, 'network', '#9ca3af', 10);
+  scene.appendChild(netLabel);
+
+  // Local device
+  drawDevice(SL.localX, SL.devY, '#4f7df9', 'Local Clock');
+  // Reference device
+  drawDevice(SL.refX, SL.devY, '#22a065', 'Reference Clock');
+
+  // Clock text elements
+  elLocalClock = svgText(SL.localCx, SL.devY + SL.devH / 2 + SL.clockDy, '0.0', '#4f7df9', 20, 700);
+  elLocalClock.setAttribute('font-family', "'SF Mono','Fira Code','Consolas',monospace");
+  scene.appendChild(elLocalClock);
+
+  elRefClock = svgText(SL.refCx, SL.devY + SL.devH / 2 + SL.clockDy, '0.0', '#22a065', 20, 700);
+  elRefClock.setAttribute('font-family', "'SF Mono','Fira Code','Consolas',monospace");
+  scene.appendChild(elRefClock);
+
+  // "ms" unit labels
+  scene.appendChild(svgText(SL.localCx, SL.devY + SL.devH / 2 + SL.clockDy + 20, 'ms', '#9ca3af', 10));
+  scene.appendChild(svgText(SL.refCx, SL.devY + SL.devH / 2 + SL.clockDy + 20, 'ms', '#9ca3af', 10));
+
+  // Offset badge between devices
+  elOffsetBadge = svgText((SL.localCx + SL.refCx) / 2, SL.devY + 24, '', '#7c5cbf', 11, 600);
+  scene.appendChild(elOffsetBadge);
+  scene.appendChild(svgText((SL.localCx + SL.refCx) / 2, SL.devY + 10, 'offset', '#b4b9c2', 9));
+
+  // Dynamic group (messages, dots, annotations)
+  elDynGroup = svgEl('g', {});
+  scene.appendChild(elDynGroup);
+}
+
+function drawDevice(cx, y, color, label) {
+  var x = cx - SL.devW / 2;
+  // Shadow
+  scene.appendChild(svgEl('rect', {
+    x: x + 2, y: y + 2, width: SL.devW, height: SL.devH, rx: SL.devR,
+    fill: '#0001'
+  }));
+  // Body
+  scene.appendChild(svgEl('rect', {
+    x: x, y: y, width: SL.devW, height: SL.devH, rx: SL.devR,
+    fill: '#fff', stroke: color, 'stroke-width': 2
+  }));
+  // Screen inner
+  scene.appendChild(svgEl('rect', {
+    x: x + 14, y: y + 34, width: SL.devW - 28, height: SL.devH - 52, rx: 6,
+    fill: color + '08', stroke: color + '30', 'stroke-width': 1
+  }));
+  // Label
+  scene.appendChild(svgText(cx, y + 20, label, color, 12, 700));
+}
+
+function svgEl(tag, attrs) {
+  var el = document.createElementNS(SVG_NS, tag);
+  for (var k in attrs) { if (attrs.hasOwnProperty(k)) el.setAttribute(k, attrs[k]); }
+  return el;
+}
+
+function svgText(x, y, text, fill, size, weight) {
+  var t = svgEl('text', {
+    x: x, y: y, fill: fill,
+    'font-size': size,
+    'font-family': "Inter,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif",
+    'text-anchor': 'middle',
+    'dominant-baseline': 'central',
+    'font-weight': weight || 400
+  });
+  t.textContent = text;
+  return t;
+}
+
+/* ================================================================
+   PER-FRAME RENDERING
+   ================================================================ */
+function renderFrame(now) {
+  // update clocks
+  if (lastReal != null) {
+    refClock += (now - lastReal);
+  }
+  lastReal = now;
+
+  // update anim progress
+  if (animDuration > 0 && step >= 1 && step <= 4) {
+    animProgress = Math.min(1, (now - animStart) / animDuration);
+  }
+
+  // Auto-advance sub-phases within steps 1 and 2
+  if ((step === 1 || step === 2) && subPhase !== 'idle' && subPhase !== 'done' && animProgress >= 1) {
+    advanceSubPhase();
+  }
+
+  // clock displays
+  var lc = localClock();
+  elLocalClock.textContent = lc.toFixed(1);
+  elRefClock.textContent = refClock.toFixed(1);
+
+  // Offset badge
+  var eff = params.trueOffset - appliedCorrection;
+  elOffsetBadge.textContent = (eff >= 0 ? '+' : '') + eff.toFixed(0) + ' ms';
+
+  // dynamic elements
+  renderDynamic();
+
+  requestAnimationFrame(renderFrame);
+}
+
+function renderDynamic() {
+  var g = elDynGroup;
+  g.innerHTML = '';
+
+  var pktX1 = SL.netX1;
+  var pktX2 = SL.netX2;
+  var ny = SL.netY;
+
+  // Helper: has step 1 finished its recv sub-phase?
+  var step1Done = step > 1 || (step === 1 && subPhase === 'done');
+  var step1Recv = step === 1 && subPhase === 'recv';
+  var step2Done = step > 2 || (step === 2 && subPhase === 'done');
+  var step2Recv = step === 2 && subPhase === 'recv';
+
+  // ── t1 marker: show once step 1 starts ──
+  if (step >= 1 && t1 != null) {
+    drawTimestamp(g, SL.localCx + SL.devW / 2 + 4, SL.tsY1, 't1', '#4f7df9', t1, 'left');
+  }
+
+  // ── Step 1 fly: packet flying → ──
+  if (step === 1 && subPhase === 'fly') {
+    var p = easeInOut(animProgress);
+    var px = pktX1 + (pktX2 - pktX1) * p;
+    drawPacket(g, px, ny, '#e27a3f', '\u2192');
+    g.appendChild(svgEl('line', { x1: pktX1, y1: ny, x2: px, y2: ny, stroke: '#e27a3f', 'stroke-width': 2, opacity: 0.25 }));
+  }
+
+  // ── Step 1 recv or later: show completed fwd arrow + t2 ──
+  if (step1Recv || step1Done) {
+    drawCompletedArrow(g, pktX1, pktX2, ny, '#e27a3f', params.delayFwd + ' ms');
+    if (t2 != null) drawTimestamp(g, SL.refCx - SL.devW / 2 - 4, SL.tsY2, 't2', '#22a065', t2, 'right');
+  }
+
+  // ── Step 1 recv: flash at Reference ──
+  if (step1Recv) {
+    var flash = 1 - animProgress;
+    g.appendChild(svgEl('circle', { cx: SL.refCx, cy: SL.devY + SL.devH / 2, r: 30, fill: '#22a065', opacity: flash * 0.12 }));
+  }
+
+  // ── Step 2 send or later: show t3 ──
+  if (step >= 2 && t3 != null) {
+    drawTimestamp(g, SL.refCx - SL.devW / 2 - 4, SL.tsY3, 't3', '#22a065', t3, 'right');
+  }
+
+  // ── Step 2 fly: packet flying ← ──
+  if (step === 2 && subPhase === 'fly') {
+    var p2 = easeInOut(animProgress);
+    var px2 = pktX2 + (pktX1 - pktX2) * p2;
+    drawPacket(g, px2, ny + 16, '#e27a3f', '\u2190');
+    g.appendChild(svgEl('line', { x1: pktX2, y1: ny + 16, x2: px2, y2: ny + 16, stroke: '#e27a3f', 'stroke-width': 2, opacity: 0.25 }));
+  }
+
+  // ── Step 2 recv or later: show completed rev arrow + t4 ──
+  if (step2Recv || step2Done) {
+    drawCompletedArrow(g, pktX2, pktX1, ny + 16, '#e27a3f', params.delayRev + ' ms');
+    if (t4 != null) drawTimestamp(g, SL.localCx + SL.devW / 2 + 4, SL.tsY4, 't4', '#4f7df9', t4, 'left');
+  }
+
+  // ── Step 2 recv: flash at Local ──
+  if (step2Recv) {
+    var flash2 = 1 - animProgress;
+    g.appendChild(svgEl('circle', { cx: SL.localCx, cy: SL.devY + SL.devH / 2, r: 30, fill: '#4f7df9', opacity: flash2 * 0.12 }));
+  }
+
+  // ── Step 3+: brackets connecting timestamps to formulas ──
+  if (step >= 3 && t1 != null && t4 != null) {
+    var bx = SL.localCx + SL.devW / 2 + 52;
+    drawBracket(g, bx, SL.tsY1, SL.tsY4, '#7c5cbf', 't4\u2212t1');
+    var bx2 = SL.refCx - SL.devW / 2 - 52;
+    drawBracket(g, bx2, SL.tsY2, SL.tsY3, '#7c5cbf', 't3\u2212t2');
+  }
+
+  // ── Step 4: clock adjustment animation ──
+  if (step === 4 && animProgress < 1) {
+    var pulse = Math.sin(animProgress * Math.PI * 3) * (1 - animProgress);
+    g.appendChild(svgEl('rect', {
+      x: SL.localCx - SL.devW / 2, y: SL.devY,
+      width: SL.devW, height: SL.devH, rx: SL.devR,
+      fill: '#7c5cbf', opacity: Math.abs(pulse) * 0.08
+    }));
+    var ay = SL.devY + SL.devH + 16;
+    var est2 = estimateOffset();
+    var dir = est2.offset < 0 ? '\u25B2 adjusting' : '\u25BC adjusting';
+    g.appendChild(svgText(SL.localCx, ay, dir, '#7c5cbf', 11, 600));
+  }
+
+  // ── Step 5: done checkmark ──
+  if (step === 5) {
+    g.appendChild(svgText((SL.localCx + SL.refCx) / 2, SL.devY + SL.devH + 28, '\u2713 synchronized', '#22a065', 12, 600));
+  }
+}
+
+function drawPacket(g, x, y, color, dir) {
+  g.appendChild(svgEl('circle', { cx: x, cy: y, r: 10, fill: color, opacity: 0.15 }));
+  var dot = svgEl('circle', { cx: x, cy: y, r: 6, fill: color });
+  dot.classList.add('pkt-anim');
+  g.appendChild(dot);
+  g.appendChild(svgText(x, y - 16, dir === '→' ? 'request →' : '← reply', color, 10, 600));
+}
+
+function drawCompletedArrow(g, x1, x2, y, color, label) {
+  g.appendChild(svgEl('line', { x1: x1, y1: y, x2: x2, y2: y, stroke: color, 'stroke-width': 2, opacity: 0.3 }));
+  // arrowhead
+  var dir = x2 > x1 ? 1 : -1;
+  var hl = 8, ha = 0.4;
+  var ang = dir > 0 ? 0 : Math.PI;
+  var ax1 = x2 - hl * Math.cos(ang - ha);
+  var ay1 = y - hl * Math.sin(ang - ha);
+  var ax2 = x2 - hl * Math.cos(ang + ha);
+  var ay2 = y - hl * Math.sin(ang + ha);
+  g.appendChild(svgEl('polygon', { points: x2+','+y+' '+ax1+','+ay1+' '+ax2+','+ay2, fill: color, opacity: 0.4 }));
+  // label
+  g.appendChild(svgText((x1 + x2) / 2, y - 10, label, '#9ca3af', 9));
+}
+
+function drawTimestamp(g, x, y, label, color, value, side) {
+  g.appendChild(svgEl('circle', { cx: x, cy: y, r: 4, fill: color }));
+  var tx = side === 'left' ? x + 14 : x - 14;
+  var anchor = side === 'left' ? 'start' : 'end';
+  var t = svgEl('text', {
+    x: tx, y: y - 6, fill: color,
+    'font-size': 11, 'font-weight': 700,
+    'font-family': "Inter,-apple-system,sans-serif",
+    'text-anchor': anchor, 'dominant-baseline': 'central'
+  });
+  t.textContent = label;
+  g.appendChild(t);
+  var v = svgEl('text', {
+    x: tx, y: y + 8, fill: '#6b7280',
+    'font-size': 10,
+    'font-family': "'SF Mono','Consolas',monospace",
+    'text-anchor': anchor, 'dominant-baseline': 'central'
+  });
+  v.textContent = value.toFixed(1);
+  g.appendChild(v);
+}
+
+function drawBracket(g, x, y1, y2, color, label) {
+  g.appendChild(svgEl('line', { x1: x, y1: y1, x2: x, y2: y2, stroke: color, 'stroke-width': 1.5, opacity: 0.5 }));
+  g.appendChild(svgEl('line', { x1: x - 4, y1: y1, x2: x + 4, y2: y1, stroke: color, 'stroke-width': 1.5, opacity: 0.5 }));
+  g.appendChild(svgEl('line', { x1: x - 4, y1: y2, x2: x + 4, y2: y2, stroke: color, 'stroke-width': 1.5, opacity: 0.5 }));
+  g.appendChild(svgText(x, (y1 + y2) / 2, label, color, 9, 600));
+}
+
+function easeInOut(t) {
+  return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+}
+
+/* ================================================================
+   DOM BINDINGS
+   ================================================================ */
+var btnNext = document.getElementById('btn-next');
+var btnReplay = document.getElementById('btn-replay');
+
+btnNext.addEventListener('click', function() { advanceStep(); });
+btnReplay.addEventListener('click', function() { resetAll(); });
+
+document.getElementById('chk-auto').addEventListener('change', function() {
+  autoPlay = this.checked;
+  if (autoPlay && canAdvance()) scheduleAutoNext();
+});
+
+document.getElementById('ctrl-speed').addEventListener('input', function() {
+  params.speed = +this.value;
+  document.getElementById('val-speed').textContent = params.speed.toFixed(1) + '\u00d7';
+});
+document.getElementById('ctrl-offset').addEventListener('input', function() {
+  params.trueOffset = +this.value;
+  document.getElementById('val-offset').textContent = this.value;
+});
+document.getElementById('ctrl-fwd').addEventListener('input', function() {
+  params.delayFwd = +this.value;
+  document.getElementById('val-fwd').textContent = this.value;
+});
+document.getElementById('ctrl-rev').addEventListener('input', function() {
+  params.delayRev = +this.value;
+  document.getElementById('val-rev').textContent = this.value;
+});
+
+/* ================================================================
+   INIT
+   ================================================================ */
+buildScene();
+resetAll();
+requestAnimationFrame(renderFrame);
+</script>
+</body>
+</html>
