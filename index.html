@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Two Clock Sync Demo</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'SF Mono', 'Menlo', 'Consolas', monospace;
+    background: #0e1117;
+    color: #c9d1d9;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    padding: 24px 16px;
+  }
+  h1 {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: #58a6ff;
+    margin-bottom: 20px;
+  }
+  .clocks {
+    display: flex;
+    gap: 48px;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-bottom: 20px;
+  }
+  .clock-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .clock-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+  }
+  .clock-label.master { color: #58a6ff; }
+  .clock-label.slave { color: #f78166; }
+  .clock-readout {
+    font-size: 13px;
+    color: #8b949e;
+    min-height: 18px;
+  }
+  .stats {
+    display: flex;
+    gap: 32px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-bottom: 20px;
+    font-size: 12px;
+    color: #8b949e;
+  }
+  .stats .stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+  }
+  .stats .stat-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #484f58;
+  }
+  .stats .stat-value {
+    font-size: 14px;
+    color: #c9d1d9;
+  }
+  .stat-value.offset { color: #d2a8ff; }
+  .controls {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    align-items: center;
+    width: 100%;
+    max-width: 520px;
+    margin-bottom: 16px;
+  }
+  .control-row {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 100%;
+  }
+  .control-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .control-group label {
+    font-size: 11px;
+    color: #8b949e;
+    white-space: nowrap;
+  }
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 110px;
+    height: 4px;
+    background: #21262d;
+    border-radius: 2px;
+    outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #58a6ff;
+    cursor: pointer;
+  }
+  .range-value {
+    font-size: 11px;
+    color: #58a6ff;
+    min-width: 48px;
+    text-align: right;
+  }
+  .wander-delta {
+    font-size: 10px;
+    color: #484f58;
+    min-width: 58px;
+    text-align: left;
+    transition: color 0.3s;
+  }
+  .wander-delta.active {
+    color: #d2a8ff;
+  }
+  .info-icon {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    line-height: 14px;
+    text-align: center;
+    font-size: 9px;
+    font-weight: 700;
+    border-radius: 50%;
+    border: 1px solid #30363d;
+    color: #484f58;
+    cursor: help;
+    flex-shrink: 0;
+    position: relative;
+  }
+  .info-icon:hover { border-color: #58a6ff; color: #58a6ff; }
+  .info-icon .tooltip {
+    display: none;
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%);
+    background: #1c2128;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 11px;
+    font-weight: 400;
+    color: #8b949e;
+    white-space: normal;
+    width: 220px;
+    line-height: 1.45;
+    z-index: 10;
+    pointer-events: none;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .info-icon:hover .tooltip { display: block; }
+  .stat-detail {
+    font-size: 10px;
+    color: #484f58;
+    min-height: 14px;
+    transition: color 0.3s;
+  }
+  .stat-detail.active { color: #d2a8ff; }
+  .stat-label-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .buttons {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  button {
+    font-family: inherit;
+    font-size: 11px;
+    letter-spacing: 0.5px;
+    padding: 6px 14px;
+    border: 1px solid #30363d;
+    border-radius: 4px;
+    background: #161b22;
+    color: #c9d1d9;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  button:hover { background: #21262d; border-color: #58a6ff; }
+  button.active { background: #1f6feb33; border-color: #58a6ff; color: #58a6ff; }
+  button.sync { border-color: #f78166; color: #f78166; }
+  button.sync:hover { background: #f7816622; }
+</style>
+</head>
+<body>
+
+<h1>Clock Drift &amp; Sync</h1>
+
+<div class="clocks">
+  <div class="clock-container">
+    <span class="clock-label master">Master</span>
+    <svg id="svg-master" width="180" height="180" viewBox="0 0 200 200"></svg>
+    <span class="clock-readout" id="readout-master"></span>
+  </div>
+  <div class="clock-container">
+    <span class="clock-label slave">Slave</span>
+    <svg id="svg-slave" width="180" height="180" viewBox="0 0 200 200"></svg>
+    <span class="clock-readout" id="readout-slave"></span>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="stat">
+    <span class="stat-label-row">
+      <span class="stat-label">Master Rate</span>
+      <span class="info-icon">?
+        <span class="tooltip">Effective tick rate of the master clock. Equals base rate + wander. At 1.0× the clock runs at real time; at 2.0× it runs twice as fast.</span>
+      </span>
+    </span>
+    <span class="stat-value" id="stat-master-rate">1.000×</span>
+    <span class="stat-detail" id="stat-master-detail">base 1.00 · wander 0.000</span>
+  </div>
+  <div class="stat">
+    <span class="stat-label-row">
+      <span class="stat-label">Slave Rate</span>
+      <span class="info-icon">?
+        <span class="tooltip">Effective tick rate of the slave clock. Equals base rate + wander. Divergence from master rate causes drift over time.</span>
+      </span>
+    </span>
+    <span class="stat-value" id="stat-slave-rate">1.000×</span>
+    <span class="stat-detail" id="stat-slave-detail">base 1.00 · wander 0.000</span>
+  </div>
+  <div class="stat">
+    <span class="stat-label-row">
+      <span class="stat-label">Offset</span>
+      <span class="info-icon">?
+        <span class="tooltip">Time difference: slave − master. Positive means slave is ahead. Changes over time when rates differ. Sync resets this to zero.</span>
+      </span>
+    </span>
+    <span class="stat-value offset" id="stat-offset">0.000 s</span>
+  </div>
+</div>
+
+<div class="controls">
+  <div class="control-row">
+    <div class="control-group">
+      <span class="info-icon">?
+        <span class="tooltip">Base tick rate for the master clock before wander is applied. 1.0× = real time. This is the user-set component of the rate.</span>
+      </span>
+      <label>Master Rate</label>
+      <input type="range" id="ctrl-master-rate" min="0.5" max="2.0" step="0.01" value="1.0">
+      <span class="range-value" id="val-master-rate">1.00×</span>
+      <span class="wander-delta" id="wd-master"></span>
+    </div>
+  </div>
+  <div class="control-row">
+    <div class="control-group">
+      <span class="info-icon">?
+        <span class="tooltip">Base tick rate for the slave clock before wander is applied. 1.0× = real time. This is the user-set component of the rate.</span>
+      </span>
+      <label>Slave Rate</label>
+      <input type="range" id="ctrl-slave-rate" min="0.5" max="2.0" step="0.01" value="1.0">
+      <span class="range-value" id="val-slave-rate">1.00×</span>
+      <span class="wander-delta" id="wd-slave"></span>
+    </div>
+  </div>
+  <div class="control-row">
+    <div class="control-group">
+      <span class="info-icon">?
+        <span class="tooltip">Starting time difference (slave − master) applied on reset. Positive means the slave starts ahead of master.</span>
+      </span>
+      <label>Initial Offset</label>
+      <input type="range" id="ctrl-offset" min="-30" max="30" step="0.5" value="5">
+      <span class="range-value" id="val-offset">5.0 s</span>
+    </div>
+  </div>
+  <div class="control-row">
+    <div class="control-group">
+      <span class="info-icon">?
+        <span class="tooltip">Amplitude of random rate wander. Wander is modeled as slow, smooth oscillations that add to each clock's base rate independently, simulating real oscillator instability.</span>
+      </span>
+      <label>Wander Strength</label>
+      <input type="range" id="ctrl-wander" min="0" max="0.5" step="0.01" value="0.1">
+      <span class="range-value" id="val-wander">0.10</span>
+    </div>
+  </div>
+  <div class="buttons">
+    <button id="btn-start">Start</button>
+    <button id="btn-reset">Reset</button>
+    <button id="btn-wander">Wander: ON</button>
+    <button id="btn-sync" class="sync">Sync Slave → Master</button>
+  </div>
+</div>
+
+<script>
+// ── Simulation State ──────────────────────────────────────────────
+const sim = {
+  running: false,
+  wanderEnabled: true,
+  masterTime: 0,       // accumulated seconds on master clock
+  slaveTime: 0,        // accumulated seconds on slave clock
+  masterBaseRate: 1.0,
+  slaveBaseRate: 1.0,
+  masterWander: 0,     // current wander offset added to rate
+  slaveWander: 0,
+  wanderStrength: 0.1,
+  initialOffset: 5.0,
+  lastTimestamp: null,
+  // Wander modeled as sum of slow sine waves with random phases
+  wanderPhases: null,
+};
+
+function initWanderPhases() {
+  sim.wanderPhases = {
+    master: Array.from({ length: 4 }, () => ({
+      freq: 0.05 + Math.random() * 0.15,
+      phase: Math.random() * Math.PI * 2,
+      amp: 0.2 + Math.random() * 0.8,
+    })),
+    slave: Array.from({ length: 4 }, () => ({
+      freq: 0.05 + Math.random() * 0.15,
+      phase: Math.random() * Math.PI * 2,
+      amp: 0.2 + Math.random() * 0.8,
+    })),
+    t: 0,
+  };
+}
+
+function computeWander(phases, t, strength) {
+  if (strength === 0) return 0;
+  let v = 0;
+  for (const p of phases) {
+    v += p.amp * Math.sin(p.freq * t + p.phase);
+  }
+  // Normalize: max possible sum of amps ~ 4*1.0 = 4, scale to [-1,1]
+  const totalAmp = phases.reduce((s, p) => s + p.amp, 0);
+  v = totalAmp > 0 ? v / totalAmp : 0;
+  return v * strength;
+}
+
+function resetSim() {
+  sim.masterTime = 0;
+  sim.slaveTime = sim.initialOffset;
+  sim.masterWander = 0;
+  sim.slaveWander = 0;
+  sim.lastTimestamp = null;
+  initWanderPhases();
+}
+
+function stepSim(dtReal) {
+  const wp = sim.wanderPhases;
+  wp.t += dtReal;
+
+  if (sim.wanderEnabled) {
+    sim.masterWander = computeWander(wp.master, wp.t, sim.wanderStrength);
+    sim.slaveWander = computeWander(wp.slave, wp.t, sim.wanderStrength);
+  } else {
+    sim.masterWander = 0;
+    sim.slaveWander = 0;
+  }
+
+  const masterRate = sim.masterBaseRate + sim.masterWander;
+  const slaveRate = sim.slaveBaseRate + sim.slaveWander;
+
+  sim.masterTime += dtReal * masterRate;
+  sim.slaveTime += dtReal * slaveRate;
+}
+
+function syncSlave() {
+  sim.slaveTime = sim.masterTime;
+}
+
+function getEffectiveRates() {
+  return {
+    master: sim.masterBaseRate + sim.masterWander,
+    slave: sim.slaveBaseRate + sim.slaveWander,
+  };
+}
+
+function getOffset() {
+  return sim.slaveTime - sim.masterTime;
+}
+
+// ── SVG Rendering ─────────────────────────────────────────────────
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function buildClockFace(svgEl, accentColor) {
+  svgEl.innerHTML = '';
+  const cx = 100, cy = 100, r = 88;
+
+  // Outer ring
+  const ring = document.createElementNS(SVG_NS, 'circle');
+  ring.setAttribute('cx', cx);
+  ring.setAttribute('cy', cy);
+  ring.setAttribute('r', r);
+  ring.setAttribute('fill', 'none');
+  ring.setAttribute('stroke', '#21262d');
+  ring.setAttribute('stroke-width', '2');
+  svgEl.appendChild(ring);
+
+  // Tick marks
+  for (let i = 0; i < 60; i++) {
+    const ang = (i / 60) * Math.PI * 2 - Math.PI / 2;
+    const isMajor = i % 5 === 0;
+    const r1 = isMajor ? r - 12 : r - 6;
+    const r2 = r - 2;
+    const line = document.createElementNS(SVG_NS, 'line');
+    line.setAttribute('x1', cx + r1 * Math.cos(ang));
+    line.setAttribute('y1', cy + r1 * Math.sin(ang));
+    line.setAttribute('x2', cx + r2 * Math.cos(ang));
+    line.setAttribute('y2', cy + r2 * Math.sin(ang));
+    line.setAttribute('stroke', isMajor ? '#484f58' : '#21262d');
+    line.setAttribute('stroke-width', isMajor ? '2' : '1');
+    svgEl.appendChild(line);
+  }
+
+  // Hour numbers
+  for (let h = 1; h <= 12; h++) {
+    const ang = (h / 12) * Math.PI * 2 - Math.PI / 2;
+    const nr = r - 24;
+    const txt = document.createElementNS(SVG_NS, 'text');
+    txt.setAttribute('x', cx + nr * Math.cos(ang));
+    txt.setAttribute('y', cy + nr * Math.sin(ang));
+    txt.setAttribute('text-anchor', 'middle');
+    txt.setAttribute('dominant-baseline', 'central');
+    txt.setAttribute('fill', '#484f58');
+    txt.setAttribute('font-size', '12');
+    txt.setAttribute('font-family', 'inherit');
+    txt.textContent = h;
+    svgEl.appendChild(txt);
+  }
+
+  // Center dot
+  const dot = document.createElementNS(SVG_NS, 'circle');
+  dot.setAttribute('cx', cx);
+  dot.setAttribute('cy', cy);
+  dot.setAttribute('r', '3');
+  dot.setAttribute('fill', accentColor);
+  svgEl.appendChild(dot);
+
+  // Hands (will be updated each frame)
+  const hands = {};
+  const handDefs = [
+    { id: 'hour',   len: 40, width: 3.5, color: '#c9d1d9' },
+    { id: 'minute', len: 58, width: 2.5, color: '#c9d1d9' },
+    { id: 'second', len: 68, width: 1,   color: accentColor },
+  ];
+  for (const h of handDefs) {
+    const line = document.createElementNS(SVG_NS, 'line');
+    line.setAttribute('x1', cx);
+    line.setAttribute('y1', cy);
+    line.setAttribute('stroke', h.color);
+    line.setAttribute('stroke-width', h.width);
+    line.setAttribute('stroke-linecap', 'round');
+    svgEl.appendChild(line);
+    hands[h.id] = { el: line, len: h.len };
+  }
+  return hands;
+}
+
+function updateHands(hands, totalSeconds) {
+  const cx = 100, cy = 100;
+  // Normalize into a 12-hour cycle for display
+  const s = ((totalSeconds % 60) + 60) % 60;
+  const m = ((totalSeconds / 60) % 60 + 60) % 60;
+  const h = ((totalSeconds / 3600) % 12 + 12) % 12;
+
+  const sAng = (s / 60) * Math.PI * 2 - Math.PI / 2;
+  const mAng = (m / 60) * Math.PI * 2 - Math.PI / 2;
+  const hAng = (h / 12) * Math.PI * 2 - Math.PI / 2;
+
+  setHand(hands.second, cx, cy, sAng);
+  setHand(hands.minute, cx, cy, mAng);
+  setHand(hands.hour, cx, cy, hAng);
+}
+
+function setHand(hand, cx, cy, angle) {
+  hand.el.setAttribute('x2', cx + hand.len * Math.cos(angle));
+  hand.el.setAttribute('y2', cy + hand.len * Math.sin(angle));
+}
+
+function formatTime(totalSeconds) {
+  const neg = totalSeconds < 0;
+  let t = Math.abs(totalSeconds);
+  const h = Math.floor(t / 3600) % 24;
+  t %= 3600;
+  const m = Math.floor(t / 60);
+  const s = t % 60;
+  const ts = (neg ? '-' : '') +
+    String(h).padStart(2, '0') + ':' +
+    String(m).padStart(2, '0') + ':' +
+    s.toFixed(1).padStart(4, '0');
+  return ts;
+}
+
+// ── DOM Bindings ──────────────────────────────────────────────────
+const masterSvg = document.getElementById('svg-master');
+const slaveSvg = document.getElementById('svg-slave');
+const masterHands = buildClockFace(masterSvg, '#58a6ff');
+const slaveHands = buildClockFace(slaveSvg, '#f78166');
+
+const readoutMaster = document.getElementById('readout-master');
+const readoutSlave = document.getElementById('readout-slave');
+const statMasterRate = document.getElementById('stat-master-rate');
+const statSlaveRate = document.getElementById('stat-slave-rate');
+const statOffset = document.getElementById('stat-offset');
+
+const ctrlMasterRate = document.getElementById('ctrl-master-rate');
+const ctrlSlaveRate = document.getElementById('ctrl-slave-rate');
+const ctrlOffset = document.getElementById('ctrl-offset');
+const ctrlWander = document.getElementById('ctrl-wander');
+
+const valMasterRate = document.getElementById('val-master-rate');
+const valSlaveRate = document.getElementById('val-slave-rate');
+const valOffset = document.getElementById('val-offset');
+const valWander = document.getElementById('val-wander');
+
+const wdMaster = document.getElementById('wd-master');
+const wdSlave = document.getElementById('wd-slave');
+const statMasterDetail = document.getElementById('stat-master-detail');
+const statSlaveDetail = document.getElementById('stat-slave-detail');
+
+const btnStart = document.getElementById('btn-start');
+const btnReset = document.getElementById('btn-reset');
+const btnWander = document.getElementById('btn-wander');
+const btnSync = document.getElementById('btn-sync');
+
+// Slider → sim state
+ctrlMasterRate.addEventListener('input', () => {
+  sim.masterBaseRate = parseFloat(ctrlMasterRate.value);
+  valMasterRate.textContent = sim.masterBaseRate.toFixed(2) + '×';
+});
+ctrlSlaveRate.addEventListener('input', () => {
+  sim.slaveBaseRate = parseFloat(ctrlSlaveRate.value);
+  valSlaveRate.textContent = sim.slaveBaseRate.toFixed(2) + '×';
+});
+ctrlOffset.addEventListener('input', () => {
+  sim.initialOffset = parseFloat(ctrlOffset.value);
+  valOffset.textContent = sim.initialOffset.toFixed(1) + ' s';
+  if (!sim.running) {
+    sim.slaveTime = sim.masterTime + sim.initialOffset;
+  }
+});
+ctrlWander.addEventListener('input', () => {
+  sim.wanderStrength = parseFloat(ctrlWander.value);
+  valWander.textContent = sim.wanderStrength.toFixed(2);
+});
+
+// Buttons
+btnStart.addEventListener('click', () => {
+  sim.running = !sim.running;
+  btnStart.textContent = sim.running ? 'Pause' : 'Start';
+  btnStart.classList.toggle('active', sim.running);
+  if (sim.running) sim.lastTimestamp = null;
+});
+
+btnReset.addEventListener('click', () => {
+  sim.running = false;
+  btnStart.textContent = 'Start';
+  btnStart.classList.remove('active');
+  resetSim();
+  renderFrame();
+});
+
+btnWander.addEventListener('click', () => {
+  sim.wanderEnabled = !sim.wanderEnabled;
+  btnWander.textContent = 'Wander: ' + (sim.wanderEnabled ? 'ON' : 'OFF');
+  btnWander.classList.toggle('active', sim.wanderEnabled);
+});
+
+btnSync.addEventListener('click', () => {
+  syncSlave();
+  renderFrame();
+});
+
+// ── Render Loop ───────────────────────────────────────────────────
+function fmtDelta(v) {
+  return (v >= 0 ? '+' : '') + v.toFixed(3);
+}
+
+function renderFrame() {
+  updateHands(masterHands, sim.masterTime);
+  updateHands(slaveHands, sim.slaveTime);
+  readoutMaster.textContent = formatTime(sim.masterTime);
+  readoutSlave.textContent = formatTime(sim.slaveTime);
+
+  const rates = getEffectiveRates();
+  statMasterRate.textContent = rates.master.toFixed(3) + '×';
+  statSlaveRate.textContent = rates.slave.toFixed(3) + '×';
+
+  // Stats detail: show base + wander breakdown
+  const mwActive = sim.masterWander !== 0;
+  const swActive = sim.slaveWander !== 0;
+  statMasterDetail.textContent = 'base ' + sim.masterBaseRate.toFixed(2) + ' · wander ' + fmtDelta(sim.masterWander);
+  statSlaveDetail.textContent = 'base ' + sim.slaveBaseRate.toFixed(2) + ' · wander ' + fmtDelta(sim.slaveWander);
+  statMasterDetail.classList.toggle('active', mwActive);
+  statSlaveDetail.classList.toggle('active', swActive);
+
+  // Slider wander deltas
+  if (mwActive) {
+    wdMaster.textContent = fmtDelta(sim.masterWander) + ' w';
+    wdMaster.classList.add('active');
+  } else {
+    wdMaster.textContent = '';
+    wdMaster.classList.remove('active');
+  }
+  if (swActive) {
+    wdSlave.textContent = fmtDelta(sim.slaveWander) + ' w';
+    wdSlave.classList.add('active');
+  } else {
+    wdSlave.textContent = '';
+    wdSlave.classList.remove('active');
+  }
+
+  const off = getOffset();
+  const sign = off >= 0 ? '+' : '';
+  statOffset.textContent = sign + off.toFixed(3) + ' s';
+}
+
+function loop(timestamp) {
+  if (sim.running) {
+    if (sim.lastTimestamp !== null) {
+      const dtReal = Math.min((timestamp - sim.lastTimestamp) / 1000, 0.1);
+      stepSim(dtReal);
+    }
+    sim.lastTimestamp = timestamp;
+  }
+  renderFrame();
+  requestAnimationFrame(loop);
+}
+
+// ── Init ──────────────────────────────────────────────────────────
+initWanderPhases();
+resetSim();
+btnWander.classList.add('active');
+renderFrame();
+requestAnimationFrame(loop);
+</script>
+
+</body>
+</html>

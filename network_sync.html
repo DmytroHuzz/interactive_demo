@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Network Time Sync Demo</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'SF Mono', 'Menlo', 'Consolas', monospace;
+    background: #0e1117;
+    color: #c9d1d9;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    padding: 20px 16px;
+  }
+  h1 {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: #58a6ff;
+    margin-bottom: 6px;
+  }
+  .subtitle {
+    font-size: 11px;
+    color: #484f58;
+    margin-bottom: 16px;
+    text-align: center;
+    max-width: 500px;
+    line-height: 1.5;
+  }
+  .main-svg { display: block; }
+
+  /* ── Step narration box ─────────────────────────── */
+  .narration {
+    width: 100%;
+    max-width: 680px;
+    min-height: 56px;
+    border: 1px solid #21262d;
+    border-radius: 6px;
+    background: #161b22;
+    padding: 10px 16px;
+    margin: 12px 0;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .narration .step-num {
+    font-size: 11px;
+    font-weight: 700;
+    color: #0e1117;
+    background: #58a6ff;
+    border-radius: 4px;
+    padding: 2px 7px;
+    flex-shrink: 0;
+    line-height: 1.4;
+  }
+  .narration .step-num.green { background: #3fb950; }
+  .narration .step-num.orange { background: #f78166; }
+  .narration .step-num.purple { background: #d2a8ff; }
+  .narration .step-body {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .narration .step-title {
+    font-size: 12px;
+    color: #c9d1d9;
+    font-weight: 600;
+  }
+  .narration .step-desc {
+    font-size: 11px;
+    color: #8b949e;
+    line-height: 1.5;
+  }
+  .narration .step-desc .hl { color: #d2a8ff; font-weight: 600; }
+  .narration .step-desc .hl-blue { color: #58a6ff; }
+  .narration .step-desc .hl-green { color: #3fb950; }
+  .narration .step-desc .hl-orange { color: #f78166; }
+  .narration.idle { border-color: #30363d; }
+  .narration.active { border-color: #58a6ff55; }
+
+  /* ── Calculation breakdown ──────────────────────── */
+  .calc-breakdown {
+    width: 100%;
+    max-width: 680px;
+    border: 1px solid #21262d;
+    border-radius: 6px;
+    background: #161b22;
+    padding: 14px 18px;
+    margin-bottom: 12px;
+    display: none;
+  }
+  .calc-breakdown.visible { display: block; }
+  .calc-breakdown h3 {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #484f58;
+    margin-bottom: 10px;
+  }
+  .calc-step {
+    padding: 6px 0;
+    border-bottom: 1px solid #0e1117;
+    opacity: 0;
+    transition: opacity 0.6s ease;
+  }
+  .calc-step.show { opacity: 1; }
+  .calc-step:last-child { border-bottom: none; }
+  .calc-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #484f58;
+    margin-bottom: 2px;
+  }
+  .calc-formula {
+    font-size: 12px;
+    color: #8b949e;
+    line-height: 1.6;
+  }
+  .calc-formula .num { color: #c9d1d9; font-weight: 600; }
+  .calc-formula .result { color: #d2a8ff; font-weight: 700; }
+  .calc-formula .eq { color: #484f58; }
+
+  /* ── Controls ───────────────────────────────────── */
+  .controls {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    align-items: center;
+    width: 100%;
+    max-width: 680px;
+    margin-top: 4px;
+  }
+  .control-row {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 100%;
+  }
+  .control-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .control-group label {
+    font-size: 11px;
+    color: #8b949e;
+    white-space: nowrap;
+  }
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100px;
+    height: 4px;
+    background: #21262d;
+    border-radius: 2px;
+    outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #58a6ff;
+    cursor: pointer;
+  }
+  .range-value {
+    font-size: 11px;
+    color: #58a6ff;
+    min-width: 52px;
+    text-align: right;
+  }
+  .info-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    font-size: 9px;
+    font-weight: 700;
+    border-radius: 50%;
+    border: 1px solid #30363d;
+    color: #484f58;
+    cursor: help;
+    flex-shrink: 0;
+    position: relative;
+  }
+  .info-icon:hover { border-color: #58a6ff; color: #58a6ff; }
+  .info-icon .tooltip {
+    display: none;
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%);
+    background: #1c2128;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 11px;
+    font-weight: 400;
+    color: #8b949e;
+    white-space: normal;
+    width: 230px;
+    line-height: 1.45;
+    z-index: 10;
+    pointer-events: none;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .info-icon:hover .tooltip { display: block; }
+  .buttons {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-top: 4px;
+  }
+  button {
+    font-family: inherit;
+    font-size: 11px;
+    letter-spacing: 0.5px;
+    padding: 6px 14px;
+    border: 1px solid #30363d;
+    border-radius: 4px;
+    background: #161b22;
+    color: #c9d1d9;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  button:hover { background: #21262d; border-color: #58a6ff; }
+  button.primary { border-color: #58a6ff; color: #58a6ff; }
+  button.primary:hover { background: #1f6feb33; }
+  button.sync { border-color: #f78166; color: #f78166; }
+  button.sync:hover { background: #f7816622; }
+  button:disabled { opacity: 0.35; cursor: default; }
+
+  /* ── Results table ──────────────────────────────── */
+  .results {
+    margin-top: 12px;
+    width: 100%;
+    max-width: 680px;
+  }
+  .results h2 {
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: #484f58;
+    margin-bottom: 8px;
+    text-align: center;
+  }
+  .result-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11px;
+  }
+  .result-table th {
+    color: #484f58;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    padding: 4px 8px;
+    border-bottom: 1px solid #21262d;
+    text-align: left;
+  }
+  .result-table td {
+    padding: 5px 8px;
+    border-bottom: 1px solid #161b22;
+    color: #8b949e;
+  }
+  .result-table td.val { color: #c9d1d9; text-align: right; font-variant-numeric: tabular-nums; }
+  .result-table tr.highlight td { color: #d2a8ff; }
+  .result-table tr.highlight td.val { color: #d2a8ff; }
+  .result-table tr.active-row td { background: #58a6ff0d; }
+
+  /* ── Log ────────────────────────────────────────── */
+  .log {
+    margin-top: 12px;
+    width: 100%;
+    max-width: 680px;
+    max-height: 100px;
+    overflow-y: auto;
+    font-size: 10px;
+    color: #484f58;
+    border: 1px solid #161b22;
+    border-radius: 4px;
+    padding: 6px 8px;
+    background: #0d1117;
+  }
+  .log div { padding: 1px 0; }
+  .log .ts { color: #58a6ff; }
+  .log .ev { color: #8b949e; }
+
+  /* ── Pulse animation for active packet ──────────── */
+  @keyframes pulse {
+    0%, 100% { r: 5; opacity: 1; }
+    50% { r: 8; opacity: 0.6; }
+  }
+  .packet-pulse { animation: pulse 0.8s ease-in-out infinite; }
+
+  @keyframes proc-pulse {
+    0%, 100% { opacity: 0.4; }
+    50% { opacity: 0.8; }
+  }
+  .proc-pulse { animation: proc-pulse 0.6s ease-in-out infinite; }
+</style>
+</head>
+<body>
+
+<h1>Network Time Synchronization</h1>
+<div class="subtitle">
+  A client and server exchange messages to estimate clock offset.
+  Each exchange records 4 timestamps: when the request was sent (T1), received (T2),
+  when the reply was sent (T3), and received (T4).
+</div>
+
+<svg id="scene" class="main-svg" width="700" height="440" viewBox="0 0 700 440"></svg>
+
+<div class="narration idle" id="narration">
+  <span class="step-num" id="nar-step">&mdash;</span>
+  <div class="step-body">
+    <span class="step-title" id="nar-title">Waiting</span>
+    <span class="step-desc" id="nar-desc">Click <span class="hl-blue">Send Sync Request</span> to begin a time synchronization exchange.</span>
+  </div>
+</div>
+
+<div class="calc-breakdown" id="calc-box">
+  <h3>Calculation Breakdown</h3>
+  <div class="calc-step" id="calc-rtt-concept">
+    <div class="calc-label">Step 1 &mdash; Round-Trip Time (RTT)</div>
+    <div class="calc-formula">
+      Total time the client waited: T4 &minus; T1 <span class="eq">=</span> <span class="num" id="c-t4mt1">?</span><br>
+      Time the server held the packet: T3 &minus; T2 <span class="eq">=</span> <span class="num" id="c-t3mt2">?</span><br>
+      Network RTT <span class="eq">=</span> (T4 &minus; T1) &minus; (T3 &minus; T2) <span class="eq">=</span> <span class="num" id="c-rtt-sub">?</span> &minus; <span class="num" id="c-rtt-sub2">?</span> <span class="eq">=</span> <span class="result" id="c-rtt">?</span>
+    </div>
+  </div>
+  <div class="calc-step" id="calc-offset-concept">
+    <div class="calc-label">Step 2 &mdash; Estimate Clock Offset (&theta;)</div>
+    <div class="calc-formula">
+      If delays were symmetric, each leg &asymp; RTT / 2 <span class="eq">=</span> <span class="num" id="c-half-rtt">?</span><br>
+      Upstream measurement: T2 &minus; T1 <span class="eq">=</span> <span class="num" id="c-t2mt1">?</span> (includes offset + delay C&rarr;S)<br>
+      Downstream measurement: T3 &minus; T4 <span class="eq">=</span> <span class="num" id="c-t3mt4">?</span> (includes &minus;offset + delay S&rarr;C)<br>
+      &theta; <span class="eq">=</span> ((T2 &minus; T1) + (T3 &minus; T4)) / 2 <span class="eq">=</span> (<span class="num" id="c-off-a">?</span> + <span class="num" id="c-off-b">?</span>) / 2 <span class="eq">=</span> <span class="result" id="c-offset">?</span>
+    </div>
+  </div>
+  <div class="calc-step" id="calc-accuracy">
+    <div class="calc-label">Step 3 &mdash; Accuracy Check</div>
+    <div class="calc-formula">
+      True offset (hidden from protocol): <span class="num" id="c-true">?</span><br>
+      Estimated offset: <span class="num" id="c-est2">?</span><br>
+      Error: <span class="result" id="c-err">?</span>
+      <span class="eq" id="c-err-note"></span>
+    </div>
+  </div>
+</div>
+
+<div class="controls">
+  <div class="control-row">
+    <div class="control-group">
+      <span class="info-icon">?
+        <span class="tooltip">One-way network delay from client to server. In real networks this is often asymmetric &mdash; packets can take different times in each direction.</span>
+      </span>
+      <label>Delay C&rarr;S</label>
+      <input type="range" id="ctrl-delay-cs" min="20" max="500" step="10" value="100">
+      <span class="range-value" id="val-delay-cs">100 ms</span>
+    </div>
+    <div class="control-group">
+      <span class="info-icon">?
+        <span class="tooltip">One-way network delay from server to client. Asymmetry between C&rarr;S and S&rarr;C delays introduces error in offset estimation.</span>
+      </span>
+      <label>Delay S&rarr;C</label>
+      <input type="range" id="ctrl-delay-sc" min="20" max="500" step="10" value="100">
+      <span class="range-value" id="val-delay-sc">100 ms</span>
+    </div>
+  </div>
+  <div class="control-row">
+    <div class="control-group">
+      <span class="info-icon">?
+        <span class="tooltip">Time the server spends processing the request before sending a reply. Added between T2 and T3 timestamps.</span>
+      </span>
+      <label>Server Processing</label>
+      <input type="range" id="ctrl-proc" min="0" max="200" step="5" value="20">
+      <span class="range-value" id="val-proc">20 ms</span>
+    </div>
+    <div class="control-group">
+      <span class="info-icon">?
+        <span class="tooltip">The true clock offset between client and server. Positive means the client clock is ahead. The protocol tries to estimate this value.</span>
+      </span>
+      <label>True Offset</label>
+      <input type="range" id="ctrl-offset" min="-500" max="500" step="10" value="150">
+      <span class="range-value" id="val-offset">150 ms</span>
+    </div>
+  </div>
+  <div class="control-row">
+    <div class="control-group">
+      <span class="info-icon">?
+        <span class="tooltip">Random variation added to each one-way delay. Simulates network jitter &mdash; the unpredictable part of latency that changes each packet.</span>
+      </span>
+      <label>Jitter</label>
+      <input type="range" id="ctrl-jitter" min="0" max="100" step="5" value="0">
+      <span class="range-value" id="val-jitter">0 ms</span>
+    </div>
+    <div class="control-group">
+      <span class="info-icon">?
+        <span class="tooltip">How fast the animation plays. Lower = more time to observe each step. Does not affect the simulated clock values.</span>
+      </span>
+      <label>Anim Speed</label>
+      <input type="range" id="ctrl-speed" min="0.1" max="3" step="0.1" value="0.5">
+      <span class="range-value" id="val-speed">0.5&times;</span>
+    </div>
+  </div>
+  <div class="buttons">
+    <button id="btn-exchange" class="primary">Send Sync Request</button>
+    <button id="btn-apply" class="sync" disabled>Apply Correction</button>
+    <button id="btn-reset">Reset</button>
+  </div>
+</div>
+
+<div class="results" id="results-section" style="display:none;">
+  <h2>Timestamp Log</h2>
+  <table class="result-table">
+    <tr><th>Event</th><th>Clock</th><th class="val">Value</th></tr>
+    <tr id="row-t1"><td>T1 &mdash; client sends request</td><td>Client</td><td class="val" id="r-t1">&mdash;</td></tr>
+    <tr id="row-t2"><td>T2 &mdash; server receives request</td><td>Server</td><td class="val" id="r-t2">&mdash;</td></tr>
+    <tr id="row-t3"><td>T3 &mdash; server sends reply</td><td>Server</td><td class="val" id="r-t3">&mdash;</td></tr>
+    <tr id="row-t4"><td>T4 &mdash; client receives reply</td><td>Client</td><td class="val" id="r-t4">&mdash;</td></tr>
+    <tr><td colspan="3" style="height:4px;border:none;"></td></tr>
+    <tr class="highlight" id="row-rtt"><td>Round-trip delay</td><td>(T4&minus;T1)&minus;(T3&minus;T2)</td><td class="val" id="r-rtt">&mdash;</td></tr>
+    <tr class="highlight" id="row-est"><td>Estimated offset (&theta;)</td><td>((T2&minus;T1)+(T3&minus;T4))/2</td><td class="val" id="r-est">&mdash;</td></tr>
+    <tr id="row-true"><td>True offset</td><td></td><td class="val" id="r-true">&mdash;</td></tr>
+    <tr id="row-err"><td>Estimation error</td><td></td><td class="val" id="r-err">&mdash;</td></tr>
+  </table>
+</div>
+
+<div class="log" id="log"></div>
+
+<script>
+// ── Parameters ────────────────────────────────────────────────────
+const params = {
+  delayCS: 100,
+  delaySC: 100,
+  proc: 20,
+  trueOffset: 150,
+  jitter: 0,
+  animSpeed: 0.5,
+};
+
+// Animation durations: simulated ms * ANIM_SCALE / animSpeed
+// e.g. 100 ms delay at speed 0.5 → 100*12/0.5 = 2400 ms on screen
+const ANIM_SCALE = 12;
+
+function animDuration(simMs) {
+  return Math.max(300, simMs * ANIM_SCALE / params.animSpeed);
+}
+
+// ── Simulation State ──────────────────────────────────────────────
+const state = {
+  phase: 'idle',
+  serverClock: 0,
+  appliedCorrection: 0,
+  t1: null, t2: null, t3: null, t4: null,
+  animStart: null,
+  animDur: 0,
+  currentDelayCS: 0,
+  currentDelaySC: 0,
+  exchanges: [],
+  lastReal: null,
+  calcRevealStep: 0,
+  calcRevealTimer: null,
+};
+
+function jitteredDelay(base) {
+  if (params.jitter === 0) return base;
+  return Math.max(10, base + (Math.random() * 2 - 1) * params.jitter);
+}
+
+function clientTime() {
+  return state.serverClock + params.trueOffset - state.appliedCorrection;
+}
+
+function startExchange() {
+  if (state.phase !== 'idle' && state.phase !== 'done') return;
+  hideCalcBox();
+  state.t1 = clientTime();
+  state.currentDelayCS = jitteredDelay(params.delayCS);
+  state.currentDelaySC = jitteredDelay(params.delaySC);
+  state.phase = 'req-flight';
+  state.animStart = performance.now();
+  state.animDur = animDuration(state.currentDelayCS);
+  state.t2 = null; state.t3 = null; state.t4 = null;
+  logMsg('T1 recorded', 'Client sends sync request. T1 = ' + fmt(state.t1));
+  setNarration('1', '', 'Client sends sync request',
+    'The client records its local time as <span class="hl-blue">T1 = ' + fmt(state.t1) + '</span> and sends a packet to the server. ' +
+    'The packet will travel for ~' + state.currentDelayCS.toFixed(0) + ' ms through the network.');
+  updateResults('t1');
+  btnExchange.disabled = true;
+  btnApply.disabled = true;
+}
+
+function advancePhase() {
+  if (state.phase === 'req-flight') {
+    state.t2 = state.serverClock;
+    state.phase = 'server-proc';
+    state.animStart = performance.now();
+    state.animDur = animDuration(params.proc);
+    logMsg('T2 recorded', 'Server receives request. T2 = ' + fmt(state.t2));
+    setNarration('2', 'green', 'Server receives request',
+      'The server records its local time as <span class="hl-green">T2 = ' + fmt(state.t2) + '</span>. ' +
+      'Notice that T2 is on the <em>server\'s</em> clock, which differs from the client\'s by the true offset. ' +
+      'The server now processes the request for ~' + params.proc + ' ms.');
+    updateResults('t2');
+  } else if (state.phase === 'server-proc') {
+    state.t3 = state.serverClock;
+    state.phase = 'resp-flight';
+    state.animStart = performance.now();
+    state.animDur = animDuration(state.currentDelaySC);
+    logMsg('T3 recorded', 'Server sends reply. T3 = ' + fmt(state.t3));
+    setNarration('3', 'green', 'Server sends reply',
+      'The server records <span class="hl-green">T3 = ' + fmt(state.t3) + '</span> and sends the reply containing T2 and T3 back to the client. ' +
+      'The reply will travel ~' + state.currentDelaySC.toFixed(0) + ' ms back through the network.');
+    updateResults('t3');
+  } else if (state.phase === 'resp-flight') {
+    state.t4 = clientTime();
+    state.phase = 'done';
+    logMsg('T4 recorded', 'Client receives reply. T4 = ' + fmt(state.t4));
+    setNarration('4', 'orange', 'Client receives reply \u2014 all 4 timestamps collected!',
+      'The client records <span class="hl-orange">T4 = ' + fmt(state.t4) + '</span>. ' +
+      'Now it has all four timestamps and can calculate the offset. See the step-by-step breakdown below.');
+    const est = computeEstimate();
+    logMsg('Complete', 'RTT = ' + fmt(est.rtt) + '  \u03B8 = ' + fmt(est.offset));
+    state.exchanges.push({ t1: state.t1, t2: state.t2, t3: state.t3, t4: state.t4, ...est });
+    updateResults('t4');
+    btnExchange.disabled = false;
+    btnApply.disabled = false;
+    revealCalcSteps();
+  }
+}
+
+function computeEstimate() {
+  const { t1, t2, t3, t4 } = state;
+  if (t1 == null || t2 == null || t3 == null || t4 == null) return { rtt: 0, offset: 0 };
+  const rtt = (t4 - t1) - (t3 - t2);
+  const offset = ((t2 - t1) + (t3 - t4)) / 2;
+  return { rtt, offset };
+}
+
+function applyCorrection() {
+  if (state.phase !== 'done') return;
+  const est = computeEstimate();
+  state.appliedCorrection += est.offset;
+  logMsg('Correction applied', fmt(est.offset) + ' \u2192 total correction ' + fmt(state.appliedCorrection));
+  setNarration('\u2713', 'purple', 'Correction applied!',
+    'The client adjusted its clock by <span class="hl">' + fmt(est.offset) + '</span>. ' +
+    'Total correction so far: <span class="hl">' + fmt(state.appliedCorrection) + '</span>. ' +
+    'Send another request to see how the residual error changes.');
+  btnApply.disabled = true;
+}
+
+function resetState() {
+  state.phase = 'idle';
+  state.serverClock = 0;
+  state.appliedCorrection = 0;
+  state.t1 = state.t2 = state.t3 = state.t4 = null;
+  state.animStart = null;
+  state.exchanges = [];
+  state.lastReal = null;
+  state.calcRevealStep = 0;
+  if (state.calcRevealTimer) clearInterval(state.calcRevealTimer);
+  btnExchange.disabled = false;
+  btnApply.disabled = true;
+  document.getElementById('results-section').style.display = 'none';
+  hideCalcBox();
+  logEl.innerHTML = '';
+  setNarration('\u2014', '', 'Waiting',
+    'Click <span class="hl-blue">Send Sync Request</span> to begin a time synchronization exchange.');
+  document.getElementById('narration').classList.remove('active');
+  document.getElementById('narration').classList.add('idle');
+}
+
+// ── Helpers ───────────────────────────────────────────────────────
+function fmt(v) { return v == null ? '\u2014' : v.toFixed(1) + ' ms'; }
+
+const logEl = document.getElementById('log');
+function logMsg(label, detail) {
+  const d = document.createElement('div');
+  const labelSpan = document.createElement('span');
+  labelSpan.className = 'ts';
+  labelSpan.textContent = '[' + label + ']';
+  const detailSpan = document.createElement('span');
+  detailSpan.className = 'ev';
+  detailSpan.textContent = ' ' + detail;
+  d.appendChild(labelSpan);
+  d.appendChild(detailSpan);
+  logEl.appendChild(d);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function setNarration(step, colorClass, title, descHtml) {
+  document.getElementById('nar-step').textContent = step;
+  document.getElementById('nar-step').className = 'step-num' + (colorClass ? ' ' + colorClass : '');
+  document.getElementById('nar-title').textContent = title;
+  document.getElementById('nar-desc').innerHTML = descHtml;
+  const box = document.getElementById('narration');
+  box.classList.remove('idle');
+  box.classList.add('active');
+}
+
+// ── Calc breakdown reveal ─────────────────────────────────────────
+function hideCalcBox() {
+  const box = document.getElementById('calc-box');
+  box.classList.remove('visible');
+  document.querySelectorAll('.calc-step').forEach(function(el) { el.classList.remove('show'); });
+  state.calcRevealStep = 0;
+  if (state.calcRevealTimer) { clearInterval(state.calcRevealTimer); state.calcRevealTimer = null; }
+}
+
+function revealCalcSteps() {
+  const { t1, t2, t3, t4 } = state;
+  const est = computeEstimate();
+  const t4mt1 = t4 - t1;
+  const t3mt2 = t3 - t2;
+  const t2mt1 = t2 - t1;
+  const t3mt4 = t3 - t4;
+
+  document.getElementById('c-t4mt1').textContent = t4mt1.toFixed(1) + ' ms';
+  document.getElementById('c-t3mt2').textContent = t3mt2.toFixed(1) + ' ms';
+  document.getElementById('c-rtt-sub').textContent = t4mt1.toFixed(1);
+  document.getElementById('c-rtt-sub2').textContent = t3mt2.toFixed(1);
+  document.getElementById('c-rtt').textContent = est.rtt.toFixed(1) + ' ms';
+  document.getElementById('c-half-rtt').textContent = (est.rtt / 2).toFixed(1) + ' ms';
+  document.getElementById('c-t2mt1').textContent = t2mt1.toFixed(1) + ' ms';
+  document.getElementById('c-t3mt4').textContent = t3mt4.toFixed(1) + ' ms';
+  document.getElementById('c-off-a').textContent = t2mt1.toFixed(1);
+  document.getElementById('c-off-b').textContent = t3mt4.toFixed(1);
+  document.getElementById('c-offset').textContent = est.offset.toFixed(1) + ' ms';
+  document.getElementById('c-true').textContent = params.trueOffset.toFixed(1) + ' ms';
+  document.getElementById('c-est2').textContent = est.offset.toFixed(1) + ' ms';
+  const error = est.offset - (-params.trueOffset);
+  document.getElementById('c-err').textContent = error.toFixed(1) + ' ms';
+  if (Math.abs(error) < 0.5) {
+    document.getElementById('c-err-note').textContent = ' \u2014 Perfect! (delays were symmetric)';
+  } else {
+    document.getElementById('c-err-note').textContent = ' \u2014 Error from asymmetric delays (' +
+      state.currentDelayCS.toFixed(0) + ' ms vs ' + state.currentDelaySC.toFixed(0) + ' ms)';
+  }
+
+  document.getElementById('calc-box').classList.add('visible');
+  state.calcRevealStep = 0;
+  var steps = ['calc-rtt-concept', 'calc-offset-concept', 'calc-accuracy'];
+  var revealDelay = 1200 / params.animSpeed;
+
+  document.getElementById(steps[0]).classList.add('show');
+  state.calcRevealStep = 1;
+
+  state.calcRevealTimer = setInterval(function() {
+    if (state.calcRevealStep < steps.length) {
+      document.getElementById(steps[state.calcRevealStep]).classList.add('show');
+      state.calcRevealStep++;
+    } else {
+      clearInterval(state.calcRevealTimer);
+      state.calcRevealTimer = null;
+    }
+  }, revealDelay);
+}
+
+// ── SVG Rendering ─────────────────────────────────────────────────
+var SVG_NS = 'http://www.w3.org/2000/svg';
+var scene = document.getElementById('scene');
+
+var L = {
+  cx: 120, sx: 580,
+  topY: 90, botY: 400,
+  nodeR: 32,
+  nodeY: 42,
+};
+var midX = (L.cx + L.sx) / 2;
+
+function buildScene() {
+  scene.innerHTML = '';
+
+  for (var y = L.topY; y <= L.botY; y += 40) {
+    scene.appendChild(svgEl('line', { x1: 70, y1: y, x2: 630, y2: y, stroke: '#161b22', 'stroke-width': 1 }));
+  }
+
+  scene.appendChild(svgEl('line', { x1: L.cx, y1: L.topY, x2: L.cx, y2: L.botY, stroke: '#21262d', 'stroke-width': 2, 'stroke-dasharray': '4 3' }));
+  scene.appendChild(svgEl('line', { x1: L.sx, y1: L.topY, x2: L.sx, y2: L.botY, stroke: '#21262d', 'stroke-width': 2, 'stroke-dasharray': '4 3' }));
+
+  scene.appendChild(svgEl('circle', { cx: L.cx, cy: L.nodeY, r: L.nodeR, fill: '#161b22', stroke: '#58a6ff', 'stroke-width': 2 }));
+  scene.appendChild(svgEl('circle', { cx: L.sx, cy: L.nodeY, r: L.nodeR, fill: '#161b22', stroke: '#3fb950', 'stroke-width': 2 }));
+  scene.appendChild(svgText(L.cx, L.nodeY - 4, 'CLIENT', '#58a6ff', 9, 700));
+  scene.appendChild(svgText(L.sx, L.nodeY - 4, 'SERVER', '#3fb950', 9, 700));
+
+  state._clientClockText = svgText(L.cx, L.nodeY + 10, '0.0', '#58a6ff', 10);
+  state._serverClockText = svgText(L.sx, L.nodeY + 10, '0.0', '#3fb950', 10);
+  scene.appendChild(state._clientClockText);
+  scene.appendChild(state._serverClockText);
+
+  scene.appendChild(svgText(L.cx, L.topY - 12, 'Client time \u2193', '#484f58', 9));
+  scene.appendChild(svgText(L.sx, L.topY - 12, 'Server time \u2193', '#484f58', 9));
+
+  state._offsetText = svgText(midX, L.nodeY + 4, '', '#d2a8ff', 10);
+  scene.appendChild(state._offsetText);
+  scene.appendChild(svgText(midX, L.nodeY - 10, 'clock difference', '#484f5899', 8));
+
+  scene.appendChild(svgText(midX, L.topY + 14, '\u27F5  network  \u27F6', '#21262d', 9));
+
+  state._dynGroup = svgEl('g', {});
+  scene.appendChild(state._dynGroup);
+}
+
+function svgEl(tag, attrs) {
+  var el = document.createElementNS(SVG_NS, tag);
+  for (var k in attrs) { if (attrs.hasOwnProperty(k)) el.setAttribute(k, attrs[k]); }
+  return el;
+}
+
+function svgText(x, y, text, fill, size, weight) {
+  var t = svgEl('text', {
+    x: x, y: y, fill: fill,
+    'font-size': size,
+    'font-family': 'inherit',
+    'text-anchor': 'middle',
+    'dominant-baseline': 'central',
+    'font-weight': weight || 400,
+  });
+  t.textContent = text;
+  return t;
+}
+
+function renderDynamic() {
+  var g = state._dynGroup;
+  g.innerHTML = '';
+
+  var cTime = clientTime();
+  state._clientClockText.textContent = cTime.toFixed(0) + ' ms';
+  state._serverClockText.textContent = state.serverClock.toFixed(0) + ' ms';
+  var effOffset = params.trueOffset - state.appliedCorrection;
+  state._offsetText.textContent = (effOffset >= 0 ? '+' : '') + effOffset.toFixed(0) + ' ms';
+
+  var hasT1 = state.t1 != null;
+  var hasT2 = state.t2 != null;
+  var hasT3 = state.t3 != null;
+  var hasT4 = state.t4 != null;
+
+  if (!hasT1) return;
+
+  // Time range for Y mapping
+  var tStart = state.t1 - 40;
+  var totalSim = state.currentDelayCS + params.proc + state.currentDelaySC;
+  var tEnd = state.t1 + totalSim + 120 + Math.abs(params.trueOffset);
+  var tRange = tEnd - tStart;
+
+  function tToY(t) {
+    return L.topY + ((t - tStart) / tRange) * (L.botY - L.topY);
+  }
+
+  // ── T1 ──
+  var y1 = tToY(state.t1);
+  g.appendChild(svgEl('circle', { cx: L.cx, cy: y1, r: 5, fill: '#58a6ff' }));
+  g.appendChild(svgEl('line', { x1: L.cx - 20, y1: y1, x2: L.cx + 20, y2: y1, stroke: '#58a6ff', 'stroke-width': 1, opacity: 0.3 }));
+  g.appendChild(svgText(L.cx - 52, y1, 'T1', '#58a6ff', 11, 700));
+  g.appendChild(svgText(L.cx - 52, y1 + 12, state.t1.toFixed(0), '#58a6ff', 8));
+
+  // ── Request in flight ──
+  if (state.phase === 'req-flight') {
+    var progress = Math.min(1, (performance.now() - state.animStart) / state.animDur);
+    var t2est = state.t1 - params.trueOffset + state.appliedCorrection + state.currentDelayCS;
+    var yEnd = tToY(t2est);
+    var curX = L.cx + (L.sx - L.cx) * progress;
+    var curY = y1 + (yEnd - y1) * progress;
+
+    g.appendChild(svgEl('line', { x1: L.cx, y1: y1, x2: curX, y2: curY, stroke: '#58a6ff', 'stroke-width': 1.5, opacity: 0.4, 'stroke-dasharray': '5 3' }));
+    g.appendChild(svgEl('circle', { cx: curX, cy: curY, r: 8, fill: '#58a6ff', opacity: 0.15 }));
+    var pkt = svgEl('circle', { cx: curX, cy: curY, r: 5, fill: '#58a6ff' });
+    pkt.classList.add('packet-pulse');
+    g.appendChild(pkt);
+    g.appendChild(svgText(curX, curY - 16, '\u{1F4E8} sync request', '#58a6ff', 9));
+
+    var pct = (progress * 100).toFixed(0);
+    g.appendChild(svgText(midX, y1 + (yEnd - y1) * 0.5 - 14, 'delay: ' + state.currentDelayCS.toFixed(0) + ' ms (' + pct + '%)', '#484f58', 8));
+  }
+
+  // ── T2 ──
+  if (hasT2) {
+    var y2 = tToY(state.t2);
+    drawArrow(g, L.cx, y1, L.sx, y2, '#58a6ff', 0.35);
+    g.appendChild(svgEl('circle', { cx: L.sx, cy: y2, r: 5, fill: '#3fb950' }));
+    g.appendChild(svgEl('line', { x1: L.sx - 20, y1: y2, x2: L.sx + 20, y2: y2, stroke: '#3fb950', 'stroke-width': 1, opacity: 0.3 }));
+    g.appendChild(svgText(L.sx + 52, y2, 'T2', '#3fb950', 11, 700));
+    g.appendChild(svgText(L.sx + 52, y2 + 12, state.t2.toFixed(0), '#3fb950', 8));
+
+    var yMidReq = (y1 + y2) / 2;
+    g.appendChild(svgText(midX, yMidReq - 8, state.currentDelayCS.toFixed(0) + ' ms', '#484f58', 9));
+  }
+
+  // ── Server processing ──
+  if (hasT2 && (state.phase === 'server-proc' || hasT3)) {
+    var y2p = tToY(state.t2);
+    if (hasT3) {
+      var y3p = tToY(state.t3);
+      g.appendChild(svgEl('line', { x1: L.sx, y1: y2p, x2: L.sx, y2: y3p, stroke: '#3fb950', 'stroke-width': 4, opacity: 0.35 }));
+      g.appendChild(svgText(L.sx + 52, (y2p + y3p) / 2, 'proc', '#3fb95088', 8));
+      g.appendChild(svgText(L.sx + 52, (y2p + y3p) / 2 + 11, params.proc + ' ms', '#3fb95066', 8));
+    } else {
+      var progressP = Math.min(1, (performance.now() - state.animStart) / state.animDur);
+      var y3est = tToY(state.t2 + params.proc);
+      var curYp = y2p + (y3est - y2p) * progressP;
+      var bar = svgEl('line', { x1: L.sx, y1: y2p, x2: L.sx, y2: curYp, stroke: '#3fb950', 'stroke-width': 4, opacity: 0.5 });
+      bar.classList.add('proc-pulse');
+      g.appendChild(bar);
+      g.appendChild(svgText(L.sx + 56, (y2p + curYp) / 2, '\u2699 processing...', '#3fb950', 9));
+    }
+  }
+
+  // ── T3 ──
+  if (hasT3) {
+    var y3 = tToY(state.t3);
+    g.appendChild(svgEl('circle', { cx: L.sx, cy: y3, r: 5, fill: '#3fb950' }));
+    g.appendChild(svgEl('line', { x1: L.sx - 20, y1: y3, x2: L.sx + 20, y2: y3, stroke: '#3fb950', 'stroke-width': 1, opacity: 0.3 }));
+    g.appendChild(svgText(L.sx + 52, y3, 'T3', '#3fb950', 11, 700));
+    g.appendChild(svgText(L.sx + 52, y3 + 12, state.t3.toFixed(0), '#3fb950', 8));
+  }
+
+  // ── Response in flight ──
+  if (hasT3 && state.phase === 'resp-flight') {
+    var y3r = tToY(state.t3);
+    var progressR = Math.min(1, (performance.now() - state.animStart) / state.animDur);
+    var t4est = state.t3 + state.currentDelaySC + params.trueOffset - state.appliedCorrection;
+    var y4est = tToY(t4est);
+    var curXr = L.sx + (L.cx - L.sx) * progressR;
+    var curYr = y3r + (y4est - y3r) * progressR;
+
+    g.appendChild(svgEl('line', { x1: L.sx, y1: y3r, x2: curXr, y2: curYr, stroke: '#f78166', 'stroke-width': 1.5, opacity: 0.4, 'stroke-dasharray': '5 3' }));
+    g.appendChild(svgEl('circle', { cx: curXr, cy: curYr, r: 8, fill: '#f78166', opacity: 0.15 }));
+    var pktR = svgEl('circle', { cx: curXr, cy: curYr, r: 5, fill: '#f78166' });
+    pktR.classList.add('packet-pulse');
+    g.appendChild(pktR);
+    g.appendChild(svgText(curXr, curYr - 16, '\u{1F4E9} reply (T2,T3)', '#f78166', 9));
+
+    var pctR = (progressR * 100).toFixed(0);
+    g.appendChild(svgText(midX, y3r + (y4est - y3r) * 0.5 - 14, 'delay: ' + state.currentDelaySC.toFixed(0) + ' ms (' + pctR + '%)', '#484f58', 8));
+  }
+
+  // ── T4 ──
+  if (hasT4) {
+    var y4 = tToY(state.t4);
+    var y3d = tToY(state.t3);
+    drawArrow(g, L.sx, y3d, L.cx, y4, '#f78166', 0.35);
+    g.appendChild(svgEl('circle', { cx: L.cx, cy: y4, r: 5, fill: '#f78166' }));
+    g.appendChild(svgEl('line', { x1: L.cx - 20, y1: y4, x2: L.cx + 20, y2: y4, stroke: '#f78166', 'stroke-width': 1, opacity: 0.3 }));
+    g.appendChild(svgText(L.cx - 52, y4, 'T4', '#f78166', 11, 700));
+    g.appendChild(svgText(L.cx - 52, y4 + 12, state.t4.toFixed(0), '#f78166', 8));
+
+    var yMidResp = (y3d + y4) / 2;
+    g.appendChild(svgText(midX, yMidResp - 8, state.currentDelaySC.toFixed(0) + ' ms', '#484f58', 9));
+
+    // Bracket: T4-T1 on client side
+    var bracketX = L.cx - 80;
+    g.appendChild(svgEl('line', { x1: bracketX, y1: y1, x2: bracketX, y2: y4, stroke: '#d2a8ff', 'stroke-width': 1, opacity: 0.5 }));
+    g.appendChild(svgEl('line', { x1: bracketX - 4, y1: y1, x2: bracketX + 4, y2: y1, stroke: '#d2a8ff', 'stroke-width': 1, opacity: 0.5 }));
+    g.appendChild(svgEl('line', { x1: bracketX - 4, y1: y4, x2: bracketX + 4, y2: y4, stroke: '#d2a8ff', 'stroke-width': 1, opacity: 0.5 }));
+    g.appendChild(svgText(bracketX - 2, (y1 + y4) / 2 - 6, 'T4\u2212T1', '#d2a8ff', 8));
+    g.appendChild(svgText(bracketX - 2, (y1 + y4) / 2 + 6, (state.t4 - state.t1).toFixed(0), '#d2a8ff88', 8));
+
+    // Bracket: T3-T2 on server side
+    var y2b = tToY(state.t2);
+    var bracketXs = L.sx + 80;
+    g.appendChild(svgEl('line', { x1: bracketXs, y1: y2b, x2: bracketXs, y2: y3d, stroke: '#d2a8ff', 'stroke-width': 1, opacity: 0.5 }));
+    g.appendChild(svgEl('line', { x1: bracketXs - 4, y1: y2b, x2: bracketXs + 4, y2: y2b, stroke: '#d2a8ff', 'stroke-width': 1, opacity: 0.5 }));
+    g.appendChild(svgEl('line', { x1: bracketXs - 4, y1: y3d, x2: bracketXs + 4, y2: y3d, stroke: '#d2a8ff', 'stroke-width': 1, opacity: 0.5 }));
+    g.appendChild(svgText(bracketXs + 2, (y2b + y3d) / 2 - 6, 'T3\u2212T2', '#d2a8ff', 8));
+    g.appendChild(svgText(bracketXs + 2, (y2b + y3d) / 2 + 6, (state.t3 - state.t2).toFixed(0), '#d2a8ff88', 8));
+  }
+}
+
+function drawArrow(g, x1, y1, x2, y2, color, opacity) {
+  g.appendChild(svgEl('line', { x1: x1, y1: y1, x2: x2, y2: y2, stroke: color, 'stroke-width': 1.5, opacity: opacity }));
+  var ang = Math.atan2(y2 - y1, x2 - x1);
+  var hl = 10;
+  var ha = 0.35;
+  var ax1 = x2 - hl * Math.cos(ang - ha);
+  var ay1 = y2 - hl * Math.sin(ang - ha);
+  var ax2 = x2 - hl * Math.cos(ang + ha);
+  var ay2 = y2 - hl * Math.sin(ang + ha);
+  g.appendChild(svgEl('polygon', { points: x2+','+y2+' '+ax1+','+ay1+' '+ax2+','+ay2, fill: color, opacity: opacity }));
+}
+
+// ── Results Table ─────────────────────────────────────────────────
+function updateResults(highlight) {
+  var sec = document.getElementById('results-section');
+  if (state.t1 == null) { sec.style.display = 'none'; return; }
+  sec.style.display = '';
+
+  document.getElementById('r-t1').textContent = fmt(state.t1);
+  document.getElementById('r-t2').textContent = fmt(state.t2);
+  document.getElementById('r-t3').textContent = fmt(state.t3);
+  document.getElementById('r-t4').textContent = fmt(state.t4);
+
+  ['t1','t2','t3','t4'].forEach(function(id) {
+    document.getElementById('row-' + id).classList.toggle('active-row', id === highlight);
+  });
+
+  if (state.t4 != null) {
+    var est = computeEstimate();
+    document.getElementById('r-rtt').textContent = fmt(est.rtt);
+    document.getElementById('r-est').textContent = fmt(est.offset);
+    document.getElementById('r-true').textContent = fmt(params.trueOffset);
+    document.getElementById('r-err').textContent = fmt(est.offset - (-params.trueOffset));
+  } else {
+    document.getElementById('r-rtt').textContent = '\u2014';
+    document.getElementById('r-est').textContent = '\u2014';
+    document.getElementById('r-true').textContent = fmt(params.trueOffset);
+    document.getElementById('r-err').textContent = '\u2014';
+  }
+}
+
+// ── DOM Bindings ──────────────────────────────────────────────────
+var ctrlDelayCS = document.getElementById('ctrl-delay-cs');
+var ctrlDelaySC = document.getElementById('ctrl-delay-sc');
+var ctrlProc = document.getElementById('ctrl-proc');
+var ctrlOffset = document.getElementById('ctrl-offset');
+var ctrlJitter = document.getElementById('ctrl-jitter');
+var ctrlSpeed = document.getElementById('ctrl-speed');
+var btnExchange = document.getElementById('btn-exchange');
+var btnApply = document.getElementById('btn-apply');
+var btnReset = document.getElementById('btn-reset');
+
+ctrlDelayCS.addEventListener('input', function() { params.delayCS = +ctrlDelayCS.value; document.getElementById('val-delay-cs').textContent = params.delayCS + ' ms'; });
+ctrlDelaySC.addEventListener('input', function() { params.delaySC = +ctrlDelaySC.value; document.getElementById('val-delay-sc').textContent = params.delaySC + ' ms'; });
+ctrlProc.addEventListener('input', function() { params.proc = +ctrlProc.value; document.getElementById('val-proc').textContent = params.proc + ' ms'; });
+ctrlOffset.addEventListener('input', function() { params.trueOffset = +ctrlOffset.value; document.getElementById('val-offset').textContent = params.trueOffset + ' ms'; });
+ctrlJitter.addEventListener('input', function() { params.jitter = +ctrlJitter.value; document.getElementById('val-jitter').textContent = params.jitter + ' ms'; });
+ctrlSpeed.addEventListener('input', function() { params.animSpeed = +ctrlSpeed.value; document.getElementById('val-speed').textContent = params.animSpeed.toFixed(1) + '\u00d7'; });
+
+btnExchange.addEventListener('click', function() { startExchange(); });
+btnApply.addEventListener('click', function() { applyCorrection(); });
+btnReset.addEventListener('click', function() { resetState(); buildScene(); });
+
+// ── Main Loop ─────────────────────────────────────────────────────
+function loop(now) {
+  if (state.lastReal != null) {
+    var dt = now - state.lastReal;
+    state.serverClock += dt;
+  }
+  state.lastReal = now;
+
+  if (state.animStart != null && state.phase !== 'idle' && state.phase !== 'done') {
+    var elapsed = now - state.animStart;
+    if (elapsed >= state.animDur) {
+      advancePhase();
+    }
+  }
+
+  renderDynamic();
+  requestAnimationFrame(loop);
+}
+
+// ── Init ──────────────────────────────────────────────────────────
+buildScene();
+requestAnimationFrame(loop);
+</script>
+
+</body>
+</html>
