@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PTP — How Precision Time Synchronization Works</title>
+<style>
+/* ─── Reset ────────────────────────────────────────────────── */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{
+  font-family:'Inter',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  background:#f5f6f8;color:#1e2328;line-height:1.5;
+  display:flex;flex-direction:column;align-items:center;
+  padding:26px 16px 48px;-webkit-font-smoothing:antialiased;
+}
+h1{font-size:21px;font-weight:700;letter-spacing:-.3px;color:#111}
+.sub{font-size:12.5px;color:#6b7280;text-align:center;max-width:600px;margin:4px 0 20px}
+.mono{font-family:'SF Mono','Fira Code','Consolas',monospace}
+
+/* ─── Cards ────────────────────────────────────────────────── */
+.wrap{width:100%;max-width:920px}
+.card{
+  background:#fff;border:1px solid #e2e5ea;border-radius:11px;
+  padding:18px 20px;margin-bottom:11px;box-shadow:0 1px 3px rgba(0,0,0,.04);
+}
+
+/* ─── Scene ────────────────────────────────────────────────── */
+#scene{display:block;width:100%;height:auto}
+
+/* ─── Narration ────────────────────────────────────────────── */
+.nar{display:flex;align-items:flex-start;gap:10px;min-height:40px}
+.nar-b{
+  font-size:10px;font-weight:700;color:#fff;background:#9ca3af;
+  border-radius:5px;padding:2px 8px;white-space:nowrap;flex-shrink:0;
+  text-transform:uppercase;letter-spacing:.4px;
+}
+.nar-b.blue{background:#4f7df9}.nar-b.green{background:#22a065}
+.nar-b.orange{background:#e27a3f}.nar-b.purple{background:#7c5cbf}
+.nar-b.teal{background:#0d9488}
+.nar-t{font-size:12.5px;color:#4b5563;line-height:1.55}
+.nar-t b{color:#111;font-weight:600}
+.nar-t .cb{color:#4f7df9}.nar-t .cg{color:#22a065}.nar-t .cp{color:#7c5cbf}
+.nar-t .co{color:#e27a3f}.nar-t .ct{color:#0d9488}
+
+/* ─── Stats ────────────────────────────────────────────────── */
+.sg{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px}
+.sb{background:#f9fafb;border:1px solid #eef0f2;border-radius:8px;padding:9px 13px}
+.sl{font-size:9.5px;text-transform:uppercase;letter-spacing:.5px;color:#9ca3af;margin-bottom:1px}
+.sv{font-family:'SF Mono','Fira Code','Consolas',monospace;font-size:14px;font-weight:700;color:#111}
+.sv.blue{color:#4f7df9}.sv.green{color:#22a065}.sv.purple{color:#7c5cbf}
+.sv.orange{color:#e27a3f}.sv.teal{color:#0d9488}
+.sn{font-size:9.5px;color:#b4b9c2;margin-top:1px}
+
+/* ─── Quality Bar ──────────────────────────────────────────── */
+.qbar-wrap{display:flex;align-items:center;gap:8px;margin-top:3px}
+.qbar{width:100%;height:6px;background:#eef0f2;border-radius:3px;overflow:hidden}
+.qbar-fill{height:100%;border-radius:3px;transition:width .5s ease,background .5s ease}
+.qbar-label{font-size:9.5px;color:#9ca3af;white-space:nowrap;min-width:72px;text-align:right}
+
+/* ─── Graph ────────────────────────────────────────────────── */
+.graph-t{font-size:10px;text-transform:uppercase;letter-spacing:.6px;color:#9ca3af;margin-bottom:5px}
+#graph{display:block;width:100%;height:130px}
+.graph-leg{display:flex;gap:15px;margin-top:5px;font-size:10px;color:#9ca3af}
+.ld{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:3px;vertical-align:middle}
+
+/* ─── Controls ─────────────────────────────────────────────── */
+.ctrls{display:flex;flex-wrap:wrap;gap:9px;align-items:center;justify-content:center}
+.bg{display:flex;gap:5px}
+button{
+  font-family:inherit;font-size:11px;font-weight:600;
+  padding:5px 13px;border:1px solid #d1d5db;border-radius:7px;
+  background:#fff;color:#374151;cursor:pointer;transition:all .15s;
+}
+button:hover{background:#f9fafb;border-color:#9ca3af}
+button.pri{background:#4f7df9;color:#fff;border-color:#4f7df9}
+button.pri:hover{background:#3b6de8}
+button:disabled{opacity:.4;cursor:default}
+button.act{background:#eef2ff;border-color:#4f7df9;color:#4f7df9}
+.sep{width:1px;height:20px;background:#e2e5ea}
+.cl{font-size:10px;color:#6b7280;white-space:nowrap}
+input[type=range]{
+  -webkit-appearance:none;appearance:none;width:65px;height:4px;
+  background:#e2e5ea;border-radius:2px;outline:none;vertical-align:middle;
+}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:12px;height:12px;border-radius:50%;
+  background:#4f7df9;cursor:pointer;border:2px solid #fff;box-shadow:0 0 0 1px #4f7df9;
+}
+.spv{font-family:'SF Mono',monospace;font-size:10px;color:#4f7df9;min-width:28px;text-align:right}
+.tgl{display:flex;align-items:center;gap:4px;font-size:10px;color:#6b7280;cursor:pointer;user-select:none}
+.tgl input{accent-color:#4f7df9}
+.presets{display:flex;gap:5px;flex-wrap:wrap;justify-content:center}
+.presets button{font-size:10px;padding:4px 9px}
+
+/* ─── Takeaway ─────────────────────────────────────────────── */
+.tk{
+  text-align:center;font-size:12.5px;color:#4b3a78;line-height:1.65;
+  background:linear-gradient(135deg,#f0f4ff,#f5f0ff);
+  border:1px solid #ddd5f3;border-radius:10px;padding:13px 18px;
+}
+.tk strong{font-weight:700}
+</style>
+</head>
+<body>
+
+<h1>How PTP Synchronizes Clocks</h1>
+<p class="sub">
+  PTP estimates time through precise message exchange on a controlled local network.
+  Hardware timestamping near the wire dramatically reduces measurement uncertainty.
+</p>
+
+<div class="wrap">
+
+<!-- Scene -->
+<div class="card"><svg id="scene" viewBox="0 0 900 340" xmlns="http://www.w3.org/2000/svg"></svg></div>
+
+<!-- Narration -->
+<div class="card nar">
+  <span class="nar-b" id="nb">Ready</span>
+  <span class="nar-t" id="nt">Press <b>Play</b> to start the PTP synchronization cycle.</span>
+</div>
+
+<!-- Stats -->
+<div class="card">
+  <div class="sg">
+    <div class="sb"><div class="sl">Cycle</div><div class="sv" id="st-cyc">—</div></div>
+    <div class="sb"><div class="sl">Offset estimate</div><div class="sv purple" id="st-off">—</div><div class="sn">follower − grandmaster</div></div>
+    <div class="sb"><div class="sl">Path delay</div><div class="sv orange" id="st-dly">—</div><div class="sn">one-way estimate</div></div>
+    <div class="sb"><div class="sl">Timestamp mode</div><div class="sv teal" id="st-mode">—</div></div>
+    <div class="sb"><div class="sl">Correction applied</div><div class="sv green" id="st-cor">—</div><div class="sn">cumulative</div></div>
+    <div class="sb">
+      <div class="sl">Sync quality</div>
+      <div class="qbar-wrap">
+        <div class="qbar"><div class="qbar-fill" id="qbar-fill" style="width:0%;background:#e27a3f"></div></div>
+        <div class="qbar-label" id="qbar-lbl">—</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Graph -->
+<div class="card">
+  <div class="graph-t">Offset estimate over sync cycles</div>
+  <canvas id="graph"></canvas>
+  <div class="graph-leg">
+    <span><span class="ld" style="background:#7c5cbf"></span>Measured offset</span>
+    <span><span class="ld" style="background:#22a065"></span>Remaining error</span>
+    <span style="color:#d1d5db">── zero</span>
+  </div>
+</div>
+
+<!-- Controls -->
+<div class="card ctrls">
+  <div class="bg">
+    <button id="btn-play" class="pri">▶ Play</button>
+    <button id="btn-step">Step</button>
+    <button id="btn-replay">↺ Replay</button>
+  </div>
+  <div class="sep"></div>
+  <span class="cl">Speed</span>
+  <input type="range" id="ctrl-sp" min="0.3" max="4" step="0.1" value="1">
+  <span class="spv" id="val-sp">1.0×</span>
+  <div class="sep"></div>
+  <label class="tgl"><input type="checkbox" id="chk-hw" checked> HW timestamps</label>
+  <label class="tgl"><input type="checkbox" id="chk-sw"> Switch delay</label>
+</div>
+
+<!-- Presets -->
+<div class="card presets">
+  <span class="cl" style="align-self:center">Presets:</span>
+  <button data-pr="ideal">Ideal Precision LAN</button>
+  <button data-pr="sw">Software Timestamps Only</button>
+  <button data-pr="switch">Extra Switch Delay</button>
+</div>
+
+<!-- Takeaway -->
+<div class="card tk">
+  <strong>Key insight:</strong>
+  PTP reaches its full potential when the timing path itself is precise.
+  Hardware timestamping near the NIC removes software-induced jitter,
+  and PTP-aware switches can correct for their own forwarding delay.
+  It's not just "NTP but more accurate" — it relies on a more precise timing <em>path</em>.
+</div>
+
+</div><!-- /wrap -->
+
+<script>
+/* ================================================================
+   CONFIGURATION
+   ================================================================ */
+var CFG = {
+  baseDelay: 4,          // one-way base delay µs
+  hwJitter: 0.05,        // µs jitter when HW timestamping
+  swJitter: 8,           // µs jitter when SW timestamping
+  switchDelay: 0,        // extra switch residence time µs
+  switchJitter: 0.5,     // switch jitter µs
+  initialOffset: 80,     // follower ahead by this (µs)
+  driftRate: 0.02,       // µs per sim-second
+  correctionRate: 0.7,   // fraction of offset corrected each cycle
+  maxCycles: 16,
+};
+
+/* ================================================================
+   STATE
+   ================================================================ */
+var S = {
+  running: false, paused: false, speed: 1,
+  hwMode: true, switchOn: false,
+
+  gmClock: 0,              // grandmaster sim clock (µs)
+  followerOffset: 0,       // follower = gm + followerOffset − totalCorr
+  totalCorr: 0,
+
+  phase: 'idle',
+  phaseStart: 0, phaseDur: 0,
+  cycle: 0,
+
+  /* timestamps */
+  t1: 0, t2: 0, t3: 0, t4: 0,
+  delayFwd: 0, delayRev: 0,
+
+  measuredOffset: 0, pathDelay: 0, lastCorr: 0,
+  history: [],
+};
+
+function followerClock() { return S.gmClock + S.followerOffset - S.totalCorr; }
+function trueErr() { return S.followerOffset - S.totalCorr; }
+function jitterNow() { return S.hwMode ? CFG.hwJitter : CFG.swJitter; }
+function randJ() { return (Math.random() - 0.5) * 2 * jitterNow(); }
+function switchExtra() {
+  if (!S.switchOn) return 0;
+  return CFG.switchDelay + (Math.random() - 0.5) * 2 * CFG.switchJitter;
+}
+function us(v) { return v == null ? '—' : v.toFixed(2) + ' µs'; }
+function clamp(v,a,b) { return Math.max(a, Math.min(b, v)); }
+
+/* ================================================================
+   SVG SCENE
+   ================================================================ */
+var NS = 'http://www.w3.org/2000/svg';
+var scene = document.getElementById('scene');
+
+/* Layout */
+var L = {
+  gmX: 110, fX: 790, swX: 450,
+  devY: 30, devW: 160, devH: 100, devR: 9,
+  netY: 80,
+  /* Stack inside follower */
+  stackX: 680, stackY: 155, stackW: 220, stackH: 160,
+  stackLayers: ['Application','Kernel / OS','Driver','NIC / PHC','Wire'],
+  stackColors: ['#e8eaed','#dfe2e6','#cdd1d8','#b0e0c8','#86d4a8'],
+  stackHi:     ['#e8eaed','#dfe2e6','#cdd1d8','#22a065','#16a34a'], // HW highlight
+  stackHiSW:   ['#fde68a','#fde68a','#cdd1d8','#b0e0c8','#86d4a8'], // SW highlight
+};
+L.netX1 = L.gmX + L.devW / 2 + 8;
+L.netX2 = L.fX - L.devW / 2 - 8;
+
+var elGmClock, elFClock, elDyn, elStackRects = [], elStackTexts = [];
+var elTsMarker; // small marker showing where timestamp is taken in stack
+var elOffLabel;
+
+function svgEl(tag, a) {
+  var e = document.createElementNS(NS, tag);
+  if (a) for (var k in a) e.setAttribute(k, a[k]);
+  return e;
+}
+function svgTxt(x,y,t,fill,sz,w) {
+  var e = svgEl('text',{x:x,y:y,fill:fill||'#111','font-size':sz||11,'font-weight':w||400,
+    'text-anchor':'middle','dominant-baseline':'central','font-family':'inherit'});
+  e.textContent = t; return e;
+}
+
+function buildScene() {
+  scene.innerHTML = '';
+
+  /* grid */
+  var bg = svgEl('g',{opacity:.25});
+  for (var x=0;x<=900;x+=40) bg.appendChild(svgEl('line',{x1:x,y1:0,x2:x,y2:340,stroke:'#e2e5ea','stroke-width':.5}));
+  for (var y=0;y<=340;y+=40) bg.appendChild(svgEl('line',{x1:0,y1:y,x2:900,y2:y,stroke:'#e2e5ea','stroke-width':.5}));
+  scene.appendChild(bg);
+
+  /* network line */
+  scene.appendChild(svgEl('line',{x1:L.netX1,y1:L.netY,x2:L.netX2,y2:L.netY,stroke:'#d1d5db','stroke-width':2,'stroke-dasharray':'6 4'}));
+  scene.appendChild(svgTxt((L.netX1+L.netX2)/2, L.netY-14, 'precision network', '#b4b9c2', 9));
+
+  /* Grandmaster */
+  drawDev(L.gmX, L.devY, '#22a065', 'Grandmaster');
+  /* Follower */
+  drawDev(L.fX, L.devY, '#4f7df9', 'Follower');
+  /* Switch placeholder */
+  drawSwitch();
+
+  /* clocks */
+  elGmClock = svgTxt(L.gmX, L.devY + L.devH/2 + 16, '0.00', '#22a065', 17, 700);
+  elGmClock.setAttribute('font-family',"'SF Mono','Fira Code','Consolas',monospace");
+  scene.appendChild(elGmClock);
+  scene.appendChild(svgTxt(L.gmX, L.devY + L.devH/2 + 33, 'µs', '#b4b9c2', 8));
+
+  elFClock = svgTxt(L.fX, L.devY + L.devH/2 + 16, '0.00', '#4f7df9', 17, 700);
+  elFClock.setAttribute('font-family',"'SF Mono','Fira Code','Consolas',monospace");
+  scene.appendChild(elFClock);
+  scene.appendChild(svgTxt(L.fX, L.devY + L.devH/2 + 33, 'µs', '#b4b9c2', 8));
+
+  /* offset label */
+  elOffLabel = svgTxt((L.gmX + L.fX)/2, L.devY + 14, '', '#7c5cbf', 10, 600);
+  scene.appendChild(elOffLabel);
+  scene.appendChild(svgTxt((L.gmX + L.fX)/2, L.devY + 1, 'offset', '#b4b9c2', 8));
+
+  /* ── Follower internal stack ── */
+  var sx = L.stackX, sy = L.stackY, sw = L.stackW;
+  var layerH = L.stackH / L.stackLayers.length;
+
+  /* stack title */
+  scene.appendChild(svgTxt(sx + sw/2, sy - 10, 'Follower internals', '#9ca3af', 9));
+
+  /* stack border */
+  scene.appendChild(svgEl('rect',{x:sx,y:sy,width:sw,height:L.stackH,rx:6,fill:'none',stroke:'#d1d5db','stroke-width':1}));
+
+  elStackRects = []; elStackTexts = [];
+  for (var i = 0; i < L.stackLayers.length; i++) {
+    var ly = sy + i * layerH;
+    var r = svgEl('rect',{x:sx+1,y:ly,width:sw-2,height:layerH,
+      rx: i===0?6:i===L.stackLayers.length-1?0:0,
+      fill:L.stackColors[i], opacity:1,
+      stroke:'#fff','stroke-width':1});
+    scene.appendChild(r);
+    elStackRects.push(r);
+    var t = svgTxt(sx + sw/2, ly + layerH/2, L.stackLayers[i], '#374151', 10, 500);
+    scene.appendChild(t);
+    elStackTexts.push(t);
+  }
+
+  /* Timestamp marker arrow — will be positioned dynamically */
+  elTsMarker = svgEl('g',{opacity:0});
+  var arr = svgEl('polygon',{points:'0,0 -6,-10 6,-10', fill:'#ef4444'});
+  elTsMarker.appendChild(arr);
+  var tl = svgTxt(0, -16, '', '#ef4444', 8.5, 700);
+  elTsMarker.appendChild(tl);
+  scene.appendChild(elTsMarker);
+
+  /* dynamic group */
+  elDyn = svgEl('g',{});
+  scene.appendChild(elDyn);
+}
+
+function drawDev(cx,y,color,label) {
+  var x = cx - L.devW/2;
+  scene.appendChild(svgEl('rect',{x:x+2,y:y+2,width:L.devW,height:L.devH,rx:L.devR,fill:'#0001'}));
+  scene.appendChild(svgEl('rect',{x:x,y:y,width:L.devW,height:L.devH,rx:L.devR,fill:'#fff',stroke:color,'stroke-width':2}));
+  scene.appendChild(svgEl('rect',{x:x+10,y:y+26,width:L.devW-20,height:L.devH-38,rx:5,fill:color+'08',stroke:color+'30','stroke-width':1}));
+  scene.appendChild(svgTxt(cx, y+14, label, color, 10.5, 700));
+}
+
+var elSwGroup;
+function drawSwitch() {
+  elSwGroup = svgEl('g',{opacity: S.switchOn ? 1 : 0.25});
+  var cx = L.swX, cy = L.netY, w = 56, h = 32;
+  elSwGroup.appendChild(svgEl('rect',{x:cx-w/2,y:cy-h/2,width:w,height:h,rx:6,fill:'#fff',stroke:'#0d9488','stroke-width':1.5}));
+  elSwGroup.appendChild(svgTxt(cx, cy-2, 'Switch', '#0d9488', 8.5, 600));
+  elSwGroup.appendChild(svgTxt(cx, cy+10, S.switchOn?'TC':'off', '#9ca3af', 7));
+  scene.appendChild(elSwGroup);
+}
+
+/* Update stack highlight to show timestamp location */
+function updateStackHighlight() {
+  var layerH = L.stackH / L.stackLayers.length;
+  var hwMode = S.hwMode;
+  var colors = hwMode ? L.stackHi : L.stackHiSW;
+
+  for (var i = 0; i < elStackRects.length; i++) {
+    elStackRects[i].setAttribute('fill', colors[i]);
+  }
+
+  /* Position the timestamp marker */
+  if (hwMode) {
+    /* HW: timestamp taken at NIC/PHC layer (index 3) */
+    var ty = L.stackY + 3 * layerH + layerH / 2;
+    elTsMarker.setAttribute('transform','translate(' + (L.stackX - 12) + ',' + ty + ')');
+    elTsMarker.setAttribute('opacity', 1);
+    elTsMarker.lastChild.textContent = '← timestamp here';
+    elTsMarker.firstChild.setAttribute('fill', '#22a065');
+    elTsMarker.lastChild.setAttribute('fill', '#22a065');
+  } else {
+    /* SW: timestamp taken at Kernel layer (index 1) */
+    var ty = L.stackY + 1 * layerH + layerH / 2;
+    elTsMarker.setAttribute('transform','translate(' + (L.stackX - 12) + ',' + ty + ')');
+    elTsMarker.setAttribute('opacity', 1);
+    elTsMarker.lastChild.textContent = '← timestamp here';
+    elTsMarker.firstChild.setAttribute('fill', '#e27a3f');
+    elTsMarker.lastChild.setAttribute('fill', '#e27a3f');
+  }
+}
+
+/* ================================================================
+   NARRATION & STATS
+   ================================================================ */
+function setNar(badge, color, html) {
+  document.getElementById('nb').textContent = badge;
+  document.getElementById('nb').className = 'nar-b' + (color ? ' '+color : '');
+  document.getElementById('nt').innerHTML = html;
+}
+
+function updateStats() {
+  document.getElementById('st-cyc').textContent = S.cycle > 0 ? S.cycle + ' / ' + CFG.maxCycles : '—';
+  document.getElementById('st-off').textContent = S.cycle > 0 ? us(S.measuredOffset) : '—';
+  document.getElementById('st-dly').textContent = S.cycle > 0 ? us(S.pathDelay) : '—';
+  document.getElementById('st-mode').textContent = S.hwMode ? 'Hardware (PHC)' : 'Software';
+  document.getElementById('st-mode').style.color = S.hwMode ? '#0d9488' : '#e27a3f';
+  document.getElementById('st-cor').textContent = S.totalCorr !== 0 ? us(S.totalCorr) : '—';
+
+  /* quality bar */
+  var err = Math.abs(trueErr());
+  var maxErr = CFG.initialOffset;
+  var quality = clamp(1 - err / maxErr, 0, 1);
+  var qf = document.getElementById('qbar-fill');
+  qf.style.width = (quality * 100).toFixed(0) + '%';
+  qf.style.background = quality > 0.9 ? '#22a065' : quality > 0.5 ? '#eab308' : '#e27a3f';
+  var ql = document.getElementById('qbar-lbl');
+  if (S.cycle === 0) { ql.textContent = '—'; qf.style.width = '0%'; }
+  else if (quality > 0.95) ql.textContent = 'excellent';
+  else if (quality > 0.8) ql.textContent = 'good';
+  else if (quality > 0.5) ql.textContent = 'moderate';
+  else ql.textContent = 'poor';
+}
+
+/* ================================================================
+   GRAPH
+   ================================================================ */
+var graphC = document.getElementById('graph');
+var gCtx = graphC.getContext('2d');
+
+function drawGraph() {
+  var c = graphC, dpr = window.devicePixelRatio||1;
+  var rect = c.getBoundingClientRect();
+  c.width = rect.width * dpr; c.height = rect.height * dpr;
+  var ctx = gCtx; ctx.setTransform(dpr,0,0,dpr,0,0);
+  var W = rect.width, H = rect.height;
+  ctx.clearRect(0,0,W,H);
+
+  var hist = S.history, max = CFG.maxCycles;
+  var pad = {l:46,r:10,t:12,b:20};
+  var gW = W-pad.l-pad.r, gH = H-pad.t-pad.b;
+
+  var yMax = CFG.initialOffset * 1.2, yMin = -yMax * 0.35;
+  for (var i=0;i<hist.length;i++){
+    yMax = Math.max(yMax, hist[i].off+5, hist[i].err+5);
+    yMin = Math.min(yMin, hist[i].off-5, hist[i].err-5);
+  }
+  function xF(r){return pad.l+(r/max)*gW}
+  function yF(v){return pad.t+gH-((v-yMin)/(yMax-yMin))*gH}
+
+  /* zero */
+  ctx.strokeStyle='#e2e5ea';ctx.lineWidth=1;ctx.setLineDash([4,3]);
+  ctx.beginPath();ctx.moveTo(pad.l,yF(0));ctx.lineTo(W-pad.r,yF(0));ctx.stroke();
+  ctx.setLineDash([]);
+
+  /* axes */
+  ctx.strokeStyle='#d1d5db';ctx.beginPath();
+  ctx.moveTo(pad.l,pad.t);ctx.lineTo(pad.l,H-pad.b);ctx.lineTo(W-pad.r,H-pad.b);ctx.stroke();
+
+  ctx.fillStyle='#9ca3af';ctx.font='8px Inter,sans-serif';ctx.textAlign='center';
+  ctx.fillText('cycle',W/2,H-2);
+  ctx.save();ctx.translate(8,H/2);ctx.rotate(-Math.PI/2);ctx.fillText('µs',0,0);ctx.restore();
+
+  ctx.textAlign='right';ctx.textBaseline='middle';ctx.font='8px SF Mono,monospace';
+  [yMin,0,yMax].forEach(function(v){ctx.fillText(v.toFixed(0),pad.l-3,yF(v))});
+  ctx.textAlign='center';ctx.textBaseline='top';
+  for(var r=0;r<=max;r+=4) ctx.fillText(r,xF(r),H-pad.b+3);
+
+  if(!hist.length) return;
+  function series(key,color,dash){
+    ctx.strokeStyle=color;ctx.lineWidth=dash?1:1.5;ctx.setLineDash(dash?[3,3]:[]);
+    ctx.beginPath();
+    for(var i=0;i<hist.length;i++){var px=xF(i+1),py=yF(hist[i][key]);if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}
+    ctx.stroke();ctx.setLineDash([]);
+    for(var i=0;i<hist.length;i++){ctx.beginPath();ctx.arc(xF(i+1),yF(hist[i][key]),dash?2:2.5,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();}
+  }
+  series('off','#7c5cbf',false);
+  series('err','#22a065',true);
+}
+
+/* ================================================================
+   PHASE MACHINE
+   Phases per PTP cycle:
+     sync-fly → sync-arrive → delay-req-fly → delay-resp-fly →
+     compute → discipline → pause
+   ================================================================ */
+var PH_DUR = {
+  'sync-fly': 1100,
+  'sync-arrive': 500,
+  'delay-req-fly': 1100,
+  'delay-resp-fly': 1100,
+  'compute': 700,
+  'discipline': 500,
+  'pause': 400,
+};
+function phDur(p){return (PH_DUR[p]||500)/S.speed}
+
+function startCycle() {
+  S.cycle++;
+  /* drift */
+  S.followerOffset += CFG.driftRate * 2;
+
+  /* compute one-way delays */
+  var sw = switchExtra();
+  S.delayFwd = CFG.baseDelay + randJ() + sw;
+  S.delayRev = CFG.baseDelay + randJ() + sw;
+
+  /* pre-compute timestamps deterministically */
+  S.t1 = S.gmClock;                              // GM sends Sync
+  S.t2 = followerClock() + S.delayFwd;           // Follower receives Sync
+  S.t3 = followerClock() + S.delayFwd;           // Follower sends Delay_Req (≈ same as t2)
+  S.t4 = S.gmClock + S.delayFwd + S.delayRev;   // GM receives Delay_Req
+
+  enterPhase('sync-fly');
+  setNar('Cycle '+S.cycle, 'green',
+    '<b>Sync message sent.</b> Grandmaster timestamps <span class="cg">t1 = '+S.t1.toFixed(1)+'</span> and broadcasts a Sync message.' +
+    (S.hwMode ? ' <span class="ct">Timestamp taken at NIC (hardware).</span>' : ' <span class="co">Timestamp taken in kernel (software).</span>'));
+}
+
+function enterPhase(p){S.phase=p;S.phaseStart=performance.now();S.phaseDur=phDur(p)}
+
+function advPhase() {
+  switch (S.phase) {
+    case 'sync-fly':
+      enterPhase('sync-arrive');
+      setNar('Cycle '+S.cycle, 'blue',
+        '<b>Follower receives Sync.</b> Records arrival <span class="cb">t2 = '+S.t2.toFixed(1)+'</span>.' +
+        (S.hwMode ? ' <span class="ct">Hardware timestamp at NIC — minimal jitter.</span>'
+                   : ' <span class="co">Software timestamp in kernel — more jitter from OS scheduling.</span>'));
+      break;
+    case 'sync-arrive':
+      enterPhase('delay-req-fly');
+      setNar('Cycle '+S.cycle, 'blue',
+        '<b>Delay_Req sent.</b> Follower timestamps <span class="cb">t3 = '+S.t3.toFixed(1)+'</span> and sends a Delay_Req to the Grandmaster.');
+      break;
+    case 'delay-req-fly':
+      enterPhase('delay-resp-fly');
+      setNar('Cycle '+S.cycle, 'green',
+        '<b>Delay_Resp returned.</b> Grandmaster records <span class="cg">t4 = '+S.t4.toFixed(1)+'</span> and sends it back.' +
+        (S.switchOn ? ' <span class="ct">Switch corrects for its residence time (transparent clock).</span>' : ''));
+      break;
+    case 'delay-resp-fly':
+      enterPhase('compute');
+      computeCycle();
+      break;
+    case 'compute':
+      enterPhase('discipline');
+      applyDiscipline();
+      break;
+    case 'discipline':
+      enterPhase('pause');
+      setNar('Cycle '+S.cycle, '',
+        S.cycle < CFG.maxCycles
+          ? 'Waiting for next cycle… <b>'+(CFG.maxCycles - S.cycle)+'</b> remaining.'
+          : '<b>Synchronization converged.</b>');
+      break;
+    case 'pause':
+      S.phase = 'idle';
+      if (S.cycle < CFG.maxCycles && S.running && !S.paused) startCycle();
+      else if (S.cycle >= CFG.maxCycles) {
+        S.running = false;
+        setNar('Done','purple',
+          '<b>All cycles complete.</b> Final remaining error: <span class="cp">'+us(trueErr())+'</span>.' +
+          ' Timestamp mode was <b>'+(S.hwMode?'hardware':'software')+'</b>.');
+        updateBtns();
+      }
+      break;
+  }
+}
+
+function computeCycle() {
+  /* offset = (t2 − t1 + t3 − t4) / 2   (same NTP-style 4-timestamp math) */
+  S.measuredOffset = ((S.t2 - S.t1) + (S.t3 - S.t4)) / 2;
+  S.pathDelay = ((S.t2 - S.t1) - (S.t3 - S.t4)) / 2;
+
+  setNar('Cycle '+S.cycle, 'purple',
+    '<b>Follower computes offset.</b> Offset ≈ <span class="cp">'+us(S.measuredOffset)+'</span>, ' +
+    'path delay ≈ <span class="co">'+us(S.pathDelay)+'</span>.' +
+    (S.hwMode ? ' Hardware timestamps keep jitter sub-microsecond.'
+              : ' Software timestamps add several µs of measurement noise.'));
+  updateStats();
+}
+
+function applyDiscipline() {
+  var corr = S.measuredOffset * CFG.correctionRate;
+  S.totalCorr += corr;
+  S.lastCorr = corr;
+  S.history.push({ off: S.measuredOffset, err: trueErr() });
+
+  setNar('Cycle '+S.cycle, 'green',
+    '<b>Clock disciplined.</b> Applied <span class="cg">'+us(corr)+'</span>. Remaining error: <span class="cp">'+us(trueErr())+'</span>.');
+  updateStats();
+  drawGraph();
+}
+
+/* ================================================================
+   RENDER LOOP
+   ================================================================ */
+var lastF = null;
+function frame(now) {
+  if (!lastF) lastF = now;
+  var dt = (now - lastF) * S.speed;
+  lastF = now;
+
+  S.gmClock += dt / 1000;     // advance in µs-of-sim-time
+  S.followerOffset += CFG.driftRate * dt / 1000000;
+
+  elGmClock.textContent = S.gmClock.toFixed(1);
+  elFClock.textContent = followerClock().toFixed(1);
+  elOffLabel.textContent = us(trueErr());
+
+  var prog = 0;
+  if (S.phase !== 'idle' && S.phaseDur > 0) {
+    prog = clamp((now - S.phaseStart) / S.phaseDur, 0, 1);
+    if (prog >= 1) { advPhase(); prog = 0; }
+  }
+
+  renderDyn(prog);
+  requestAnimationFrame(frame);
+}
+
+function renderDyn(p) {
+  elDyn.innerHTML = '';
+  if (S.phase === 'idle') return;
+
+  var x1 = L.netX1, x2 = L.netX2, ny = L.netY;
+  var swX = L.swX;
+
+  if (S.phase === 'sync-fly') {
+    /* GM → Follower (rightward) */
+    var px = x1 + (x2 - x1) * ease(p);
+    pkt(px, ny, '#22a065', 'Sync →');
+    /* switch indicator */
+    if (S.switchOn && p > 0.4 && p < 0.6) {
+      pkt(swX, ny + 22, '#0d9488', 'TC correction');
+    }
+  } else if (S.phase === 'sync-arrive') {
+    /* blink at follower */
+    marker(x2, ny, '#4f7df9', .5 + .5 * Math.sin(p * Math.PI * 4));
+    /* highlight stack layer */
+    highlightStackLayer(p);
+  } else if (S.phase === 'delay-req-fly') {
+    /* Follower → GM (leftward) */
+    var px = x2 - (x2 - x1) * ease(p);
+    pkt(px, ny, '#4f7df9', '← Delay_Req');
+  } else if (S.phase === 'delay-resp-fly') {
+    /* GM → Follower (rightward, carrying t4) */
+    var px = x1 + (x2 - x1) * ease(p);
+    pkt(px, ny, '#22a065', 'Delay_Resp →');
+  } else if (S.phase === 'compute') {
+    marker(x2, ny, '#7c5cbf', .5 + .5 * Math.sin(p * Math.PI * 4));
+  } else if (S.phase === 'discipline') {
+    marker(x2, ny, '#22a065', 1 - p * .5);
+  }
+}
+
+function highlightStackLayer(p) {
+  /* briefly flash the layer where timestamp is taken */
+  var layerH = L.stackH / L.stackLayers.length;
+  var idx = S.hwMode ? 3 : 1; // NIC/PHC vs Kernel
+  var alpha = 0.3 + 0.7 * Math.abs(Math.sin(p * Math.PI * 3));
+  var hy = L.stackY + idx * layerH;
+  var r = svgEl('rect',{
+    x: L.stackX + 1, y: hy, width: L.stackW - 2, height: layerH,
+    fill: S.hwMode ? '#22a065' : '#e27a3f', opacity: alpha * 0.35,
+    rx: 0
+  });
+  elDyn.appendChild(r);
+
+  /* label */
+  var lbl = S.hwMode ? 'timestamp taken near the wire' : 'timestamp taken in software stack';
+  var t = svgTxt(L.stackX + L.stackW / 2, hy + layerH + 12, lbl,
+    S.hwMode ? '#22a065' : '#e27a3f', 8.5, 600);
+  t.setAttribute('opacity', alpha);
+  elDyn.appendChild(t);
+
+  /* second line for HW mode */
+  if (S.hwMode) {
+    var t2 = svgTxt(L.stackX + L.stackW / 2, hy + layerH + 24,
+      'less software-induced jitter', '#0d9488', 8, 400);
+    t2.setAttribute('opacity', alpha * 0.8);
+    elDyn.appendChild(t2);
+  }
+}
+
+function pkt(x,y,col,label) {
+  var g = svgEl('g',{});
+  g.appendChild(svgEl('circle',{cx:x,cy:y,r:9,fill:col,opacity:.16}));
+  g.appendChild(svgEl('circle',{cx:x,cy:y,r:4.5,fill:col}));
+  g.appendChild(svgTxt(x, y-14, label, col, 9, 600));
+  elDyn.appendChild(g);
+}
+function marker(x,y,col,op) {
+  elDyn.appendChild(svgEl('circle',{cx:x,cy:y,r:7,fill:col,opacity:op}));
+}
+function ease(t){return t<.5?2*t*t:-1+(4-2*t)*t}
+
+/* ================================================================
+   CONTROLS
+   ================================================================ */
+function updateBtns() {
+  var b = document.getElementById('btn-play');
+  b.textContent = (S.running && !S.paused) ? '⏸ Pause' : '▶ Play';
+  document.getElementById('btn-step').disabled = S.running && !S.paused;
+}
+
+document.getElementById('btn-play').addEventListener('click', function(){
+  if (S.running && !S.paused) { S.paused = true; updateBtns(); return; }
+  if (S.paused) { S.paused = false; if (S.phase==='idle' && S.cycle < CFG.maxCycles) startCycle(); updateBtns(); return; }
+  resetSt(); S.running = true; startCycle(); updateBtns();
+});
+
+document.getElementById('btn-step').addEventListener('click', function(){
+  if (S.running && !S.paused) return;
+  if (S.cycle >= CFG.maxCycles) return;
+  if (!S.running) { resetSt(); S.running = true; S.paused = true; }
+  stepCycle(); updateBtns();
+});
+
+document.getElementById('btn-replay').addEventListener('click', function(){
+  resetSt(); updateBtns(); drawGraph(); updateStats();
+  updateStackHighlight();
+  setNar('Ready','','Press <b>Play</b> to start the PTP synchronization cycle.');
+});
+
+document.getElementById('ctrl-sp').addEventListener('input', function(){
+  S.speed = parseFloat(this.value);
+  document.getElementById('val-sp').textContent = S.speed.toFixed(1)+'×';
+});
+
+document.getElementById('chk-hw').addEventListener('change', function(){
+  S.hwMode = this.checked;
+  updateStackHighlight();
+  updateStats();
+});
+document.getElementById('chk-sw').addEventListener('change', function(){
+  S.switchOn = this.checked;
+  /* redraw switch */
+  if (elSwGroup) elSwGroup.setAttribute('opacity', S.switchOn ? 1 : 0.25);
+  if (elSwGroup) elSwGroup.lastChild.textContent = S.switchOn ? 'TC' : 'off';
+});
+
+document.querySelectorAll('[data-pr]').forEach(function(b){
+  b.addEventListener('click', function(){
+    applyPreset(this.getAttribute('data-pr'));
+    resetSt(); S.running = true; startCycle(); updateBtns();
+  });
+});
+
+function applyPreset(name) {
+  if (name === 'ideal') {
+    CFG.baseDelay = 2; CFG.hwJitter = 0.02; CFG.swJitter = 8;
+    CFG.switchDelay = 0; CFG.initialOffset = 60; CFG.driftRate = 0.005;
+    S.hwMode = true; S.switchOn = false;
+    document.getElementById('chk-hw').checked = true;
+    document.getElementById('chk-sw').checked = false;
+  } else if (name === 'sw') {
+    CFG.baseDelay = 6; CFG.hwJitter = 0.05; CFG.swJitter = 12;
+    CFG.switchDelay = 0; CFG.initialOffset = 100; CFG.driftRate = 0.03;
+    S.hwMode = false; S.switchOn = false;
+    document.getElementById('chk-hw').checked = false;
+    document.getElementById('chk-sw').checked = false;
+  } else if (name === 'switch') {
+    CFG.baseDelay = 4; CFG.hwJitter = 0.03; CFG.swJitter = 8;
+    CFG.switchDelay = 3; CFG.switchJitter = 1; CFG.initialOffset = 80; CFG.driftRate = 0.01;
+    S.hwMode = true; S.switchOn = true;
+    document.getElementById('chk-hw').checked = true;
+    document.getElementById('chk-sw').checked = true;
+  }
+  if (elSwGroup) {
+    elSwGroup.setAttribute('opacity', S.switchOn ? 1 : 0.25);
+    elSwGroup.lastChild.textContent = S.switchOn ? 'TC' : 'off';
+  }
+  updateStackHighlight();
+}
+
+function stepCycle() {
+  if (S.cycle >= CFG.maxCycles) return;
+  S.cycle++;
+  S.followerOffset += CFG.driftRate * 2;
+  var sw = switchExtra();
+  S.delayFwd = CFG.baseDelay + randJ() + sw;
+  S.delayRev = CFG.baseDelay + randJ() + sw;
+  S.t1 = S.gmClock;
+  S.t2 = followerClock() + S.delayFwd;
+  S.t3 = S.t2;
+  S.t4 = S.gmClock + S.delayFwd + S.delayRev;
+  S.measuredOffset = ((S.t2 - S.t1) + (S.t3 - S.t4)) / 2;
+  S.pathDelay = ((S.t2 - S.t1) - (S.t3 - S.t4)) / 2;
+  var corr = S.measuredOffset * CFG.correctionRate;
+  S.totalCorr += corr;
+  S.history.push({ off: S.measuredOffset, err: trueErr() });
+  S.phase = 'idle';
+
+  setNar('Cycle '+S.cycle, 'purple',
+    '<b>Step complete.</b> Offset: <span class="cp">'+us(S.measuredOffset)+'</span>, ' +
+    'Delay: <span class="co">'+us(S.pathDelay)+'</span>, ' +
+    'Error: <span class="cp">'+us(trueErr())+'</span>.');
+  if (S.cycle >= CFG.maxCycles) {
+    S.running = false;
+    setNar('Done','purple','<b>All cycles complete.</b> Final error: <span class="cp">'+us(trueErr())+'</span>.');
+  }
+  updateStats(); drawGraph(); updateBtns();
+}
+
+/* ================================================================
+   RESET & INIT
+   ================================================================ */
+function resetSt() {
+  S.running = false; S.paused = false;
+  S.gmClock = 500; S.followerOffset = CFG.initialOffset;
+  S.totalCorr = 0; S.phase = 'idle'; S.cycle = 0;
+  S.measuredOffset = 0; S.pathDelay = 0; S.lastCorr = 0;
+  S.history = []; S.t1=S.t2=S.t3=S.t4=0;
+  lastF = null;
+}
+
+resetSt();
+buildScene();
+updateStackHighlight();
+drawGraph();
+updateStats();
+requestAnimationFrame(frame);
+window.addEventListener('resize', drawGraph);
+</script>
+</body>
+</html>

@@ -688,7 +688,7 @@ function applyDiscipline() {
   var s = state;
   /* apply only a fraction of the filtered offset → gradual steering */
   var correction = s.filteredOffset * CFG.correctionRate;
-  s.totalCorrection -= correction;
+  s.totalCorrection += correction;
   s.lastCorrection = correction;
 
   /* record history */
@@ -922,7 +922,7 @@ function runStepRound() {
     state.filteredOffset = CFG.filterAlpha * state.rawOffset + (1 - CFG.filterAlpha) * state.filteredOffset;
   }
   var correction = state.filteredOffset * CFG.correctionRate;
-  state.totalCorrection -= correction;
+  state.totalCorrection += correction;
 
   state.history.push({
     raw: state.rawOffset,
