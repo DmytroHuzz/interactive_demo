@@ -1,0 +1,985 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NTP — How Clock Synchronization Really Works</title>
+<style>
+/* ─── Reset & Base ─────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: 'Inter', -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  background: #f5f6f8;
+  color: #1e2328;
+  line-height: 1.5;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 28px 20px 48px;
+  -webkit-font-smoothing: antialiased;
+}
+h1 { font-size: 21px; font-weight: 700; letter-spacing: -0.3px; color: #111; }
+.subtitle {
+  font-size: 12.5px; color: #6b7280; text-align: center;
+  max-width: 560px; margin: 4px 0 22px;
+}
+.mono { font-family: 'SF Mono','Fira Code','Consolas',monospace; }
+
+/* ─── Layout ───────────────────────────────────────────────── */
+.wrap { width: 100%; max-width: 880px; }
+.card {
+  background: #fff; border: 1px solid #e2e5ea; border-radius: 11px;
+  padding: 20px 22px; margin-bottom: 12px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+}
+
+/* ─── Scene ────────────────────────────────────────────────── */
+#scene { display: block; width: 100%; height: auto; }
+
+/* ─── Narration ────────────────────────────────────────────── */
+.narration {
+  display: flex; align-items: flex-start; gap: 10px; min-height: 42px;
+}
+.nar-badge {
+  font-size: 10px; font-weight: 700; color: #fff; background: #9ca3af;
+  border-radius: 5px; padding: 2px 8px; white-space: nowrap; flex-shrink: 0;
+  text-transform: uppercase; letter-spacing: 0.4px;
+}
+.nar-badge.blue { background: #4f7df9; }
+.nar-badge.green { background: #22a065; }
+.nar-badge.orange { background: #e27a3f; }
+.nar-badge.purple { background: #7c5cbf; }
+.nar-text { font-size: 12.5px; color: #4b5563; line-height: 1.55; }
+.nar-text b { color: #111; font-weight: 600; }
+.nar-text .c-blue { color: #4f7df9; }
+.nar-text .c-green { color: #22a065; }
+.nar-text .c-purple { color: #7c5cbf; }
+
+/* ─── Stats Grid ───────────────────────────────────────────── */
+.stats-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+}
+.stat-box {
+  background: #f9fafb; border: 1px solid #eef0f2; border-radius: 8px;
+  padding: 10px 14px;
+}
+.stat-label {
+  font-size: 10px; text-transform: uppercase; letter-spacing: 0.6px;
+  color: #9ca3af; margin-bottom: 2px;
+}
+.stat-value {
+  font-family: 'SF Mono','Fira Code','Consolas',monospace;
+  font-size: 15px; font-weight: 700; color: #111;
+}
+.stat-value.blue { color: #4f7df9; }
+.stat-value.green { color: #22a065; }
+.stat-value.purple { color: #7c5cbf; }
+.stat-value.orange { color: #e27a3f; }
+.stat-note { font-size: 10px; color: #b4b9c2; margin-top: 1px; }
+
+/* ─── Graph ────────────────────────────────────────────────── */
+.graph-wrap { position: relative; }
+.graph-title {
+  font-size: 10px; text-transform: uppercase; letter-spacing: 0.6px;
+  color: #9ca3af; margin-bottom: 6px;
+}
+#graph { display: block; width: 100%; height: 140px; }
+.graph-legend {
+  display: flex; gap: 16px; margin-top: 6px; font-size: 10.5px; color: #9ca3af;
+}
+.legend-dot {
+  display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+  margin-right: 4px; vertical-align: middle;
+}
+
+/* ─── Controls ─────────────────────────────────────────────── */
+.controls {
+  display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+  justify-content: center;
+}
+.btn-group { display: flex; gap: 6px; }
+button {
+  font-family: inherit; font-size: 11.5px; font-weight: 600;
+  padding: 6px 14px; border: 1px solid #d1d5db; border-radius: 7px;
+  background: #fff; color: #374151; cursor: pointer; transition: all 0.15s;
+}
+button:hover { background: #f9fafb; border-color: #9ca3af; }
+button.primary { background: #4f7df9; color: #fff; border-color: #4f7df9; }
+button.primary:hover { background: #3b6de8; }
+button:disabled { opacity: 0.4; cursor: default; }
+button.active { background: #eef2ff; border-color: #4f7df9; color: #4f7df9; }
+.sep { width: 1px; height: 22px; background: #e2e5ea; }
+.ctrl-label { font-size: 10.5px; color: #6b7280; white-space: nowrap; }
+input[type="range"] {
+  -webkit-appearance: none; appearance: none; width: 70px; height: 4px;
+  background: #e2e5ea; border-radius: 2px; outline: none; vertical-align: middle;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 13px; height: 13px; border-radius: 50%;
+  background: #4f7df9; cursor: pointer; border: 2px solid #fff;
+  box-shadow: 0 0 0 1px #4f7df9;
+}
+.speed-val {
+  font-family: 'SF Mono',monospace; font-size: 10.5px; color: #4f7df9;
+  min-width: 28px; text-align: right;
+}
+.toggle {
+  display: flex; align-items: center; gap: 4px; font-size: 10.5px; color: #6b7280;
+  cursor: pointer; user-select: none;
+}
+.toggle input { accent-color: #4f7df9; }
+
+/* ─── Presets ──────────────────────────────────────────────── */
+.presets { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.presets button { font-size: 10.5px; padding: 4px 10px; }
+
+/* ─── Takeaway ─────────────────────────────────────────────── */
+.takeaway {
+  text-align: center; font-size: 12.5px; color: #4b3a78; line-height: 1.65;
+  background: linear-gradient(135deg, #f0f4ff, #f5f0ff);
+  border: 1px solid #ddd5f3; border-radius: 10px; padding: 14px 20px;
+}
+.takeaway strong { font-weight: 700; }
+
+/* ─── Animations ───────────────────────────────────────────── */
+@keyframes pkt-pulse {
+  0%,100% { opacity: 1; } 50% { opacity: 0.55; }
+}
+</style>
+</head>
+<body>
+
+<h1>How NTP Synchronizes Clocks</h1>
+<p class="subtitle">
+  NTP estimates time through repeated timestamp exchange over an imperfect network.
+  Watch a client gradually discipline its clock against a reference server.
+</p>
+
+<div class="wrap">
+
+  <!-- Scene -->
+  <div class="card">
+    <svg id="scene" viewBox="0 0 840 260" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+
+  <!-- Narration -->
+  <div class="card narration">
+    <span class="nar-badge" id="nar-badge">Ready</span>
+    <span class="nar-text" id="nar-text">Press <b>Play</b> to start the NTP synchronization loop.</span>
+  </div>
+
+  <!-- Stats -->
+  <div class="card">
+    <div class="stats-grid">
+      <div class="stat-box">
+        <div class="stat-label">Round</div>
+        <div class="stat-value" id="st-round">—</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Raw offset</div>
+        <div class="stat-value blue" id="st-raw-offset">—</div>
+        <div class="stat-note">single-sample estimate</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Filtered offset</div>
+        <div class="stat-value purple" id="st-filtered">—</div>
+        <div class="stat-note">smoothed over rounds</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Round-trip delay</div>
+        <div class="stat-value orange" id="st-rtt">—</div>
+        <div class="stat-note">network latency</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Correction applied</div>
+        <div class="stat-value green" id="st-correction">—</div>
+        <div class="stat-note">cumulative adjustment</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Remaining error</div>
+        <div class="stat-value" id="st-error">—</div>
+        <div class="stat-note">client − server</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Graph -->
+  <div class="card graph-wrap">
+    <div class="graph-title">Offset estimate over sync rounds</div>
+    <canvas id="graph"></canvas>
+    <div class="graph-legend">
+      <span><span class="legend-dot" style="background:#4f7df9;"></span>Raw measurement</span>
+      <span><span class="legend-dot" style="background:#7c5cbf;"></span>Filtered estimate</span>
+      <span><span class="legend-dot" style="background:#22a065;"></span>True remaining error</span>
+      <span style="color:#d1d5db;">── zero line</span>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="card controls" id="controls">
+    <div class="btn-group">
+      <button id="btn-play" class="primary">▶ Play</button>
+      <button id="btn-step">Step</button>
+      <button id="btn-replay">↺ Replay</button>
+    </div>
+    <div class="sep"></div>
+    <span class="ctrl-label">Speed</span>
+    <input type="range" id="ctrl-speed" min="0.3" max="4" step="0.1" value="1">
+    <span class="speed-val" id="val-speed">1.0×</span>
+    <div class="sep"></div>
+    <label class="toggle"><input type="checkbox" id="chk-jitter" checked> Jitter</label>
+    <label class="toggle"><input type="checkbox" id="chk-drift" checked> Drift</label>
+    <label class="toggle"><input type="checkbox" id="chk-raw"> Show raw</label>
+  </div>
+
+  <!-- Presets -->
+  <div class="card presets">
+    <span class="ctrl-label" style="align-self:center;">Presets:</span>
+    <button data-preset="lan">Quiet LAN</button>
+    <button data-preset="noisy">Noisy Network</button>
+    <button data-preset="drift">High Drift</button>
+  </div>
+
+  <!-- Takeaway -->
+  <div class="card takeaway">
+    <strong>Key idea:</strong> NTP does not assume a perfect network.
+    Each exchange is noisy, so the client filters measurements over time
+    and steers its clock gradually — favoring robust, practical synchronization
+    across ordinary networks.
+  </div>
+
+</div>
+
+<script>
+/* ================================================================
+   CONFIGURATION & STATE
+   ================================================================ */
+var CFG = {
+  baseDelay: 40,       // one-way base network delay (ms sim-time)
+  jitterAmp: 20,       // max random jitter per leg (ms)
+  initialOffset: 250,  // client starts 250ms ahead (ms sim-time)
+  driftRate: 0.5,      // client drifts +0.5 ms per sim-second
+  filterAlpha: 0.3,    // EMA smoothing factor (0–1, lower = smoother)
+  correctionRate: 0.6, // fraction of filtered offset applied per round
+  maxRounds: 20,
+};
+
+var state = {
+  running: false,
+  paused: false,
+  speed: 1,
+  jitterOn: true,
+  driftOn: true,
+  showRaw: false,
+
+  /* simulation clocks (in ms of sim-time) */
+  serverClock: 0,
+  clientOffset: 0,       // client = server + clientOffset
+  totalCorrection: 0,    // accumulated corrections
+
+  /* current exchange phase */
+  phase: 'idle',         // idle | req-fly | server-proc | resp-fly | compute | discipline | pause
+  phaseStart: 0,
+  phaseDur: 0,
+  round: 0,
+
+  /* timestamps for current exchange */
+  t1: 0, t2: 0, t3: 0, t4: 0,
+  delayFwd: 0, delayRev: 0,
+
+  /* measurements */
+  rawOffset: 0,
+  filteredOffset: 0,
+  rtt: 0,
+  lastCorrection: 0,
+
+  /* history for graph */
+  history: [], // { raw, filtered, trueError }
+};
+
+/* ================================================================
+   HELPERS
+   ================================================================ */
+function ms(v) { return v == null ? '—' : v.toFixed(1) + ' ms'; }
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function randJitter() { return state.jitterOn ? (Math.random() - 0.5) * 2 * CFG.jitterAmp : 0; }
+function clientClock() { return state.serverClock + state.clientOffset - state.totalCorrection; }
+function trueError() { return state.clientOffset - state.totalCorrection; }
+
+/* ================================================================
+   SVG SCENE BUILD
+   ================================================================ */
+var SVG_NS = 'http://www.w3.org/2000/svg';
+var scene = document.getElementById('scene');
+
+/* Layout constants */
+var L = {
+  cX: 140, sX: 700, devY: 50, devW: 180, devH: 110, devR: 10,
+  netY: 105, netX1: 240, netX2: 600,
+  clockDy: 18,
+};
+L.cCx = L.cX; L.sCx = L.sX;
+
+var elClientClock, elServerClock, elDynGroup, elOffsetLabel;
+
+function svgEl(tag, attrs) {
+  var el = document.createElementNS(SVG_NS, tag);
+  if (attrs) for (var k in attrs) el.setAttribute(k, attrs[k]);
+  return el;
+}
+function svgText(x, y, text, fill, size, weight) {
+  var t = svgEl('text', {
+    x: x, y: y, fill: fill || '#111',
+    'font-size': size || 12, 'font-weight': weight || 400,
+    'text-anchor': 'middle', 'dominant-baseline': 'central',
+    'font-family': "inherit"
+  });
+  t.textContent = text;
+  return t;
+}
+
+function buildScene() {
+  scene.innerHTML = '';
+
+  /* background grid */
+  var bg = svgEl('g', { opacity: 0.3 });
+  for (var x = 0; x <= 840; x += 40)
+    bg.appendChild(svgEl('line', { x1:x, y1:0, x2:x, y2:260, stroke:'#e2e5ea', 'stroke-width':0.5 }));
+  for (var y = 0; y <= 260; y += 40)
+    bg.appendChild(svgEl('line', { x1:0, y1:y, x2:840, y2:y, stroke:'#e2e5ea', 'stroke-width':0.5 }));
+  scene.appendChild(bg);
+
+  /* network dashed line */
+  scene.appendChild(svgEl('line', {
+    x1: L.netX1, y1: L.netY, x2: L.netX2, y2: L.netY,
+    stroke: '#d1d5db', 'stroke-width': 2, 'stroke-dasharray': '6 4'
+  }));
+  scene.appendChild(svgText((L.netX1 + L.netX2) / 2, L.netY - 14, 'network', '#b4b9c2', 10));
+
+  /* client device */
+  drawDevice(L.cX, L.devY, '#4f7df9', 'NTP Client');
+  /* server device */
+  drawDevice(L.sX, L.devY, '#22a065', 'NTP Server');
+
+  /* clock digits */
+  elClientClock = svgText(L.cCx, L.devY + L.devH / 2 + L.clockDy, '0.0', '#4f7df9', 19, 700);
+  elClientClock.setAttribute('font-family', "'SF Mono','Fira Code','Consolas',monospace");
+  scene.appendChild(elClientClock);
+  scene.appendChild(svgText(L.cCx, L.devY + L.devH / 2 + L.clockDy + 18, 'ms', '#b4b9c2', 9));
+
+  elServerClock = svgText(L.sCx, L.devY + L.devH / 2 + L.clockDy, '0.0', '#22a065', 19, 700);
+  elServerClock.setAttribute('font-family', "'SF Mono','Fira Code','Consolas',monospace");
+  scene.appendChild(elServerClock);
+  scene.appendChild(svgText(L.sCx, L.devY + L.devH / 2 + L.clockDy + 18, 'ms', '#b4b9c2', 9));
+
+  /* offset diff label */
+  elOffsetLabel = svgText((L.cCx + L.sCx) / 2, L.devY + 16, '', '#7c5cbf', 10.5, 600);
+  scene.appendChild(elOffsetLabel);
+  scene.appendChild(svgText((L.cCx + L.sCx) / 2, L.devY + 2, 'difference', '#b4b9c2', 8.5));
+
+  /* round counter below scene */
+  var roundGrp = svgEl('g', {});
+  roundGrp.appendChild(svgText(L.cCx, 240, '', '#9ca3af', 10));
+  scene.appendChild(roundGrp);
+
+  /* timestamp annotation area */
+  /* t1/t4 near client, t2/t3 near server */
+  scene.appendChild(makeTsLabel(L.netX1 + 10, L.netY + 22, 't1', '#4f7df9'));
+  scene.appendChild(makeTsLabel(L.netX1 + 10, L.netY + 36, 't4', '#4f7df9'));
+  scene.appendChild(makeTsLabel(L.netX2 - 10, L.netY + 22, 't2', '#22a065'));
+  scene.appendChild(makeTsLabel(L.netX2 - 10, L.netY + 36, 't3', '#22a065'));
+
+  /* dynamic group for packets / markers */
+  elDynGroup = svgEl('g', {});
+  scene.appendChild(elDynGroup);
+}
+
+function drawDevice(cx, y, color, label) {
+  var x = cx - L.devW / 2;
+  scene.appendChild(svgEl('rect', {
+    x: x + 2, y: y + 2, width: L.devW, height: L.devH, rx: L.devR, fill: '#0001'
+  }));
+  scene.appendChild(svgEl('rect', {
+    x: x, y: y, width: L.devW, height: L.devH, rx: L.devR,
+    fill: '#fff', stroke: color, 'stroke-width': 2
+  }));
+  scene.appendChild(svgEl('rect', {
+    x: x + 12, y: y + 30, width: L.devW - 24, height: L.devH - 44, rx: 6,
+    fill: color + '08', stroke: color + '30', 'stroke-width': 1
+  }));
+  scene.appendChild(svgText(cx, y + 17, label, color, 11.5, 700));
+}
+
+var tsLabels = {};
+function makeTsLabel(x, y, id, color) {
+  var g = svgEl('g', { opacity: 0 });
+  g.appendChild(svgText(x, y, '', color, 9.5, 600));
+  g.firstChild.setAttribute('font-family', "'SF Mono','Fira Code','Consolas',monospace");
+  tsLabels[id] = g;
+  return g;
+}
+
+function setTsLabel(id, value) {
+  var g = tsLabels[id];
+  if (!g) return;
+  if (value == null) { g.setAttribute('opacity', 0); return; }
+  g.setAttribute('opacity', 1);
+  g.firstChild.textContent = id + '=' + value.toFixed(0);
+}
+
+/* ================================================================
+   NARRATION
+   ================================================================ */
+function setNarration(badge, color, html) {
+  document.getElementById('nar-badge').textContent = badge;
+  document.getElementById('nar-badge').className = 'nar-badge' + (color ? ' ' + color : '');
+  document.getElementById('nar-text').innerHTML = html;
+}
+
+/* ================================================================
+   STATS
+   ================================================================ */
+function updateStats() {
+  var s = state;
+  document.getElementById('st-round').textContent = s.round > 0 ? s.round + ' / ' + CFG.maxRounds : '—';
+  document.getElementById('st-raw-offset').textContent = s.round > 0 ? ms(s.rawOffset) : '—';
+  document.getElementById('st-filtered').textContent = s.round > 0 ? ms(s.filteredOffset) : '—';
+  document.getElementById('st-rtt').textContent = s.round > 0 ? ms(s.rtt) : '—';
+  document.getElementById('st-correction').textContent = s.totalCorrection !== 0 ? ms(s.totalCorrection) : '—';
+  var err = trueError();
+  document.getElementById('st-error').textContent = s.round > 0 ? ms(err) : '—';
+  document.getElementById('st-error').style.color = Math.abs(err) < 5 ? '#22a065' : '#e27a3f';
+}
+
+/* ================================================================
+   GRAPH (canvas)
+   ================================================================ */
+var graphCanvas = document.getElementById('graph');
+var graphCtx = graphCanvas.getContext('2d');
+
+function drawGraph() {
+  var c = graphCanvas;
+  var dpr = window.devicePixelRatio || 1;
+  var rect = c.getBoundingClientRect();
+  c.width = rect.width * dpr;
+  c.height = rect.height * dpr;
+  var ctx = graphCtx;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  var W = rect.width, H = rect.height;
+
+  ctx.clearRect(0, 0, W, H);
+
+  var hist = state.history;
+  var maxRounds = CFG.maxRounds;
+  var pad = { l: 48, r: 12, t: 14, b: 22 };
+  var gW = W - pad.l - pad.r;
+  var gH = H - pad.t - pad.b;
+
+  /* determine Y range */
+  var yMax = CFG.initialOffset * 1.3;
+  var yMin = -yMax * 0.4;
+  if (hist.length > 0) {
+    for (var i = 0; i < hist.length; i++) {
+      var h = hist[i];
+      yMax = Math.max(yMax, h.raw + 20, h.filtered + 20, h.trueError + 20);
+      yMin = Math.min(yMin, h.raw - 20, h.filtered - 20, h.trueError - 20);
+    }
+  }
+
+  function xFor(round) { return pad.l + (round / maxRounds) * gW; }
+  function yFor(val) { return pad.t + gH - ((val - yMin) / (yMax - yMin)) * gH; }
+
+  /* zero line */
+  ctx.strokeStyle = '#e2e5ea';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  ctx.moveTo(pad.l, yFor(0));
+  ctx.lineTo(W - pad.r, yFor(0));
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  /* axes */
+  ctx.strokeStyle = '#d1d5db';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(pad.l, pad.t);
+  ctx.lineTo(pad.l, H - pad.b);
+  ctx.lineTo(W - pad.r, H - pad.b);
+  ctx.stroke();
+
+  /* axis labels */
+  ctx.fillStyle = '#9ca3af';
+  ctx.font = '9px Inter, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('round', W / 2, H - 3);
+  ctx.save();
+  ctx.translate(10, H / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillText('ms', 0, 0);
+  ctx.restore();
+
+  /* tick labels */
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  ctx.font = '8.5px SF Mono, Consolas, monospace';
+  var yTicks = [yMin, 0, yMax];
+  for (var ti = 0; ti < yTicks.length; ti++) {
+    var yv = yTicks[ti];
+    ctx.fillText(yv.toFixed(0), pad.l - 4, yFor(yv));
+  }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  for (var ri = 0; ri <= maxRounds; ri += 5) {
+    ctx.fillText(ri, xFor(ri), H - pad.b + 4);
+  }
+
+  if (hist.length === 0) return;
+
+  /* helper: draw line + dots */
+  function drawSeries(key, color, dashed) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = dashed ? 1 : 1.5;
+    ctx.setLineDash(dashed ? [3, 3] : []);
+    ctx.beginPath();
+    for (var i = 0; i < hist.length; i++) {
+      var px = xFor(i + 1), py = yFor(hist[i][key]);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    /* dots */
+    for (var i = 0; i < hist.length; i++) {
+      var px = xFor(i + 1), py = yFor(hist[i][key]);
+      ctx.beginPath();
+      ctx.arc(px, py, dashed ? 2 : 2.5, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
+  }
+
+  if (state.showRaw) drawSeries('raw', '#4f7df9', true);
+  drawSeries('filtered', '#7c5cbf', false);
+  drawSeries('trueError', '#22a065', true);
+}
+
+/* ================================================================
+   PHASE MACHINE
+   Each NTP round goes through these phases:
+     req-fly → server-proc → resp-fly → compute → discipline → pause
+   Then next round starts (or finish).
+   ================================================================ */
+var PHASE_DURS = {
+  'req-fly': 1200,
+  'server-proc': 400,
+  'resp-fly': 1200,
+  'compute': 800,
+  'discipline': 600,
+  'pause': 500,
+};
+
+function phaseDur(phase) {
+  return (PHASE_DURS[phase] || 600) / state.speed;
+}
+
+function startRound() {
+  state.round++;
+  /* apply drift */
+  if (state.driftOn) {
+    state.clientOffset += CFG.driftRate * 2;  // drift accumulated between rounds
+  }
+  /* compute one-way delays with jitter */
+  state.delayFwd = CFG.baseDelay + randJitter();
+  state.delayRev = CFG.baseDelay + randJitter();
+
+  /* pre-compute timestamps */
+  state.t1 = clientClock();
+  state.t2 = state.serverClock + state.delayFwd;
+  state.t3 = state.t2; /* server processing ≈ 0 */
+  state.t4 = clientClock() + state.delayFwd + state.delayRev;
+
+  setTsLabel('t1', state.t1);
+  setTsLabel('t2', null);
+  setTsLabel('t3', null);
+  setTsLabel('t4', null);
+
+  enterPhase('req-fly');
+  setNarration('Round ' + state.round, 'blue',
+    '<b>Request sent.</b> Client stamps <span class="c-blue">t1 = ' + state.t1.toFixed(0) + '</span> and sends a packet to the server.');
+}
+
+function enterPhase(p) {
+  state.phase = p;
+  state.phaseStart = performance.now();
+  state.phaseDur = phaseDur(p);
+}
+
+function advancePhase() {
+  var s = state;
+  switch (s.phase) {
+    case 'req-fly':
+      setTsLabel('t2', s.t2);
+      enterPhase('server-proc');
+      setNarration('Round ' + s.round, 'green',
+        '<b>Server timestamps.</b> Server records <span class="c-green">t2 = ' + s.t2.toFixed(0) + '</span> and prepares reply.');
+      break;
+
+    case 'server-proc':
+      setTsLabel('t3', s.t3);
+      enterPhase('resp-fly');
+      setNarration('Round ' + s.round, 'green',
+        '<b>Response sent.</b> Server stamps <span class="c-green">t3 = ' + s.t3.toFixed(0) + '</span> and sends reply with t2 and t3.');
+      break;
+
+    case 'resp-fly':
+      setTsLabel('t4', s.t4);
+      enterPhase('compute');
+      computeRound();
+      break;
+
+    case 'compute':
+      enterPhase('discipline');
+      applyDiscipline();
+      break;
+
+    case 'discipline':
+      enterPhase('pause');
+      setNarration('Round ' + s.round, '',
+        s.round < CFG.maxRounds
+          ? 'Waiting before next exchange… <b>' + (CFG.maxRounds - s.round) + '</b> rounds remaining.'
+          : '<b>Synchronization complete.</b> The client clock has converged.');
+      break;
+
+    case 'pause':
+      s.phase = 'idle';
+      if (s.round < CFG.maxRounds && s.running && !s.paused) {
+        startRound();
+      } else if (s.round >= CFG.maxRounds) {
+        s.running = false;
+        setNarration('Done', 'purple',
+          '<b>All rounds finished.</b> The client disciplined its clock over ' + CFG.maxRounds + ' exchanges. Final error: <span class="c-purple">' + ms(trueError()) + '</span>.');
+        updateButtons();
+      }
+      break;
+  }
+}
+
+function computeRound() {
+  var s = state;
+  s.rtt = (s.t4 - s.t1) - (s.t3 - s.t2);
+  s.rawOffset = ((s.t2 - s.t1) + (s.t3 - s.t4)) / 2;
+
+  /* EMA filter */
+  if (s.round === 1) {
+    s.filteredOffset = s.rawOffset;
+  } else {
+    s.filteredOffset = CFG.filterAlpha * s.rawOffset + (1 - CFG.filterAlpha) * s.filteredOffset;
+  }
+
+  setNarration('Round ' + s.round, 'purple',
+    '<b>Client estimates offset.</b> Raw: <span class="c-blue">' + ms(s.rawOffset) + '</span>, ' +
+    'Filtered: <span class="c-purple">' + ms(s.filteredOffset) + '</span>, ' +
+    'RTT: <span class="c-green">' + ms(s.rtt) + '</span>.');
+  updateStats();
+}
+
+function applyDiscipline() {
+  var s = state;
+  /* apply only a fraction of the filtered offset → gradual steering */
+  var correction = s.filteredOffset * CFG.correctionRate;
+  s.totalCorrection -= correction;
+  s.lastCorrection = correction;
+
+  /* record history */
+  s.history.push({
+    raw: s.rawOffset,
+    filtered: s.filteredOffset,
+    trueError: trueError(),
+  });
+
+  setNarration('Round ' + s.round, 'green',
+    '<b>Clock disciplined.</b> Applied correction: <span class="c-green">' + ms(correction) + '</span>. ' +
+    'Remaining error: <span class="c-purple">' + ms(trueError()) + '</span>.');
+  updateStats();
+  drawGraph();
+}
+
+/* ================================================================
+   RENDER LOOP
+   ================================================================ */
+var lastFrame = null;
+
+function frame(now) {
+  if (!lastFrame) lastFrame = now;
+  var dt = (now - lastFrame) * state.speed;
+  lastFrame = now;
+
+  /* advance sim clocks */
+  state.serverClock += dt;
+  if (state.driftOn) {
+    state.clientOffset += CFG.driftRate * dt / 1000;
+  }
+
+  /* update clock displays */
+  elClientClock.textContent = clientClock().toFixed(0);
+  elServerClock.textContent = state.serverClock.toFixed(0);
+  elOffsetLabel.textContent = ms(trueError());
+
+  /* phase progress */
+  var progress = 0;
+  if (state.phase !== 'idle' && state.phaseDur > 0) {
+    progress = clamp((now - state.phaseStart) / state.phaseDur, 0, 1);
+    if (progress >= 1) {
+      advancePhase();
+      progress = 0;
+    }
+  }
+
+  /* draw dynamic elements */
+  renderDynamic(progress);
+
+  requestAnimationFrame(frame);
+}
+
+function renderDynamic(progress) {
+  elDynGroup.innerHTML = '';
+  var s = state;
+  if (s.phase === 'idle') return;
+
+  var x1 = L.netX1, x2 = L.netX2, ny = L.netY;
+
+  if (s.phase === 'req-fly') {
+    /* packet flying right → */
+    var px = x1 + (x2 - x1) * easeInOut(progress);
+    drawPacket(px, ny, '#e27a3f', '→');
+  } else if (s.phase === 'server-proc') {
+    /* pulse at server */
+    drawPacket(x2, ny, '#22a065', '●');
+  } else if (s.phase === 'resp-fly') {
+    /* packet flying left ← */
+    var px = x2 - (x2 - x1) * easeInOut(progress);
+    drawPacket(px, ny, '#e27a3f', '←');
+  } else if (s.phase === 'compute') {
+    /* blink at client */
+    var op = 0.5 + 0.5 * Math.sin(progress * Math.PI * 4);
+    drawMarker(x1, ny, '#7c5cbf', op);
+  } else if (s.phase === 'discipline') {
+    /* shrinking adjustment arrow at client */
+    drawMarker(x1, ny, '#22a065', 1 - progress * 0.5);
+  }
+}
+
+function drawPacket(x, y, color, symbol) {
+  var g = svgEl('g', {});
+  g.appendChild(svgEl('circle', { cx: x, cy: y, r: 10, fill: color, opacity: 0.18 }));
+  g.appendChild(svgEl('circle', { cx: x, cy: y, r: 5, fill: color }));
+  var t = svgText(x, y - 16, symbol, color, 10, 700);
+  g.appendChild(t);
+  elDynGroup.appendChild(g);
+}
+
+function drawMarker(x, y, color, opacity) {
+  var c = svgEl('circle', { cx: x, cy: y, r: 8, fill: color, opacity: opacity });
+  elDynGroup.appendChild(c);
+}
+
+function easeInOut(t) {
+  return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+}
+
+/* ================================================================
+   CONTROLS
+   ================================================================ */
+function updateButtons() {
+  var s = state;
+  var btn = document.getElementById('btn-play');
+  if (s.running && !s.paused) {
+    btn.textContent = '⏸ Pause';
+  } else {
+    btn.textContent = '▶ Play';
+  }
+  document.getElementById('btn-step').disabled = s.running && !s.paused;
+}
+
+document.getElementById('btn-play').addEventListener('click', function() {
+  if (state.running && !state.paused) {
+    /* pause */
+    state.paused = true;
+    updateButtons();
+    return;
+  }
+  if (state.paused) {
+    /* resume */
+    state.paused = false;
+    if (state.phase === 'idle' && state.round < CFG.maxRounds) startRound();
+    updateButtons();
+    return;
+  }
+  /* start fresh */
+  resetState();
+  state.running = true;
+  startRound();
+  updateButtons();
+});
+
+document.getElementById('btn-step').addEventListener('click', function() {
+  if (state.running && !state.paused) return;
+  if (state.round >= CFG.maxRounds) return;
+  if (!state.running) {
+    resetState();
+    state.running = true;
+    state.paused = true;
+  }
+  /* run one full round quickly */
+  runStepRound();
+  updateButtons();
+});
+
+document.getElementById('btn-replay').addEventListener('click', function() {
+  resetState();
+  updateButtons();
+  drawGraph();
+  updateStats();
+  setNarration('Ready', '', 'Press <b>Play</b> to start the NTP synchronization loop.');
+  setTsLabel('t1', null); setTsLabel('t2', null); setTsLabel('t3', null); setTsLabel('t4', null);
+});
+
+/* speed slider */
+document.getElementById('ctrl-speed').addEventListener('input', function() {
+  state.speed = parseFloat(this.value);
+  document.getElementById('val-speed').textContent = state.speed.toFixed(1) + '×';
+});
+
+/* toggles */
+document.getElementById('chk-jitter').addEventListener('change', function() { state.jitterOn = this.checked; });
+document.getElementById('chk-drift').addEventListener('change', function() { state.driftOn = this.checked; });
+document.getElementById('chk-raw').addEventListener('change', function() { state.showRaw = this.checked; drawGraph(); });
+
+/* presets */
+document.querySelectorAll('[data-preset]').forEach(function(btn) {
+  btn.addEventListener('click', function() {
+    var p = this.getAttribute('data-preset');
+    applyPreset(p);
+    /* reset and play */
+    resetState(); state.running = true; startRound(); updateButtons();
+  });
+});
+
+function applyPreset(name) {
+  if (name === 'lan') {
+    CFG.baseDelay = 5;
+    CFG.jitterAmp = 2;
+    CFG.initialOffset = 150;
+    CFG.driftRate = 0.1;
+    state.jitterOn = true; state.driftOn = true;
+    document.getElementById('chk-jitter').checked = true;
+    document.getElementById('chk-drift').checked = true;
+  } else if (name === 'noisy') {
+    CFG.baseDelay = 80;
+    CFG.jitterAmp = 60;
+    CFG.initialOffset = 200;
+    CFG.driftRate = 0.3;
+    state.jitterOn = true; state.driftOn = true;
+    document.getElementById('chk-jitter').checked = true;
+    document.getElementById('chk-drift').checked = true;
+  } else if (name === 'drift') {
+    CFG.baseDelay = 30;
+    CFG.jitterAmp = 10;
+    CFG.initialOffset = 100;
+    CFG.driftRate = 2.0;
+    state.jitterOn = true; state.driftOn = true;
+    document.getElementById('chk-jitter').checked = true;
+    document.getElementById('chk-drift').checked = true;
+  }
+}
+
+/* Step mode: instantly run one complete exchange */
+function runStepRound() {
+  if (state.round >= CFG.maxRounds) return;
+  state.round++;
+
+  if (state.driftOn) state.clientOffset += CFG.driftRate * 2;
+
+  state.delayFwd = CFG.baseDelay + randJitter();
+  state.delayRev = CFG.baseDelay + randJitter();
+
+  state.t1 = clientClock();
+  state.t2 = state.serverClock + state.delayFwd;
+  state.t3 = state.t2;
+  state.t4 = clientClock() + state.delayFwd + state.delayRev;
+
+  setTsLabel('t1', state.t1);
+  setTsLabel('t2', state.t2);
+  setTsLabel('t3', state.t3);
+  setTsLabel('t4', state.t4);
+
+  state.rtt = (state.t4 - state.t1) - (state.t3 - state.t2);
+  state.rawOffset = ((state.t2 - state.t1) + (state.t3 - state.t4)) / 2;
+  if (state.round === 1) {
+    state.filteredOffset = state.rawOffset;
+  } else {
+    state.filteredOffset = CFG.filterAlpha * state.rawOffset + (1 - CFG.filterAlpha) * state.filteredOffset;
+  }
+  var correction = state.filteredOffset * CFG.correctionRate;
+  state.totalCorrection -= correction;
+
+  state.history.push({
+    raw: state.rawOffset,
+    filtered: state.filteredOffset,
+    trueError: trueError(),
+  });
+
+  state.phase = 'idle';
+
+  setNarration('Round ' + state.round, 'purple',
+    '<b>Step complete.</b> Offset: <span class="c-blue">' + ms(state.rawOffset) + '</span>, ' +
+    'Filtered: <span class="c-purple">' + ms(state.filteredOffset) + '</span>, ' +
+    'RTT: <span class="c-green">' + ms(state.rtt) + '</span>, ' +
+    'Error: <span class="c-purple">' + ms(trueError()) + '</span>.');
+
+  if (state.round >= CFG.maxRounds) {
+    state.running = false;
+    setNarration('Done', 'purple',
+      '<b>All rounds finished.</b> Final error: <span class="c-purple">' + ms(trueError()) + '</span>.');
+  }
+
+  updateStats();
+  drawGraph();
+  updateButtons();
+}
+
+/* ================================================================
+   RESET
+   ================================================================ */
+function resetState() {
+  state.running = false;
+  state.paused = false;
+  state.serverClock = 1000;
+  state.clientOffset = CFG.initialOffset;
+  state.totalCorrection = 0;
+  state.phase = 'idle';
+  state.round = 0;
+  state.rawOffset = 0;
+  state.filteredOffset = 0;
+  state.rtt = 0;
+  state.lastCorrection = 0;
+  state.history = [];
+  state.t1 = state.t2 = state.t3 = state.t4 = 0;
+  lastFrame = null;
+}
+
+/* ================================================================
+   INIT
+   ================================================================ */
+resetState();
+buildScene();
+drawGraph();
+updateStats();
+requestAnimationFrame(frame);
+
+/* redraw graph on resize */
+window.addEventListener('resize', function() { drawGraph(); });
+</script>
+</body>
+</html>
