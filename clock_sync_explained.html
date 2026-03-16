@@ -309,19 +309,27 @@ button:disabled { opacity: 0.4; cursor: default; }
     <div class="calc-row-label">The problem — why can't we just compare clocks?</div>
     <div class="calc-row-formula">
       (t2 − t1) <span class="eq">=</span> <span class="num" id="cv-t2mt1-naive">?</span>
-      <span class="note"> &nbsp;← this is NOT the offset; it's offset + one-way network delay</span><br>
+      <span class="note"> &nbsp;← this is NOT the pure offset; it's offset + forward delay</span><br>
       (t3 − t4) <span class="eq">=</span> <span class="num" id="cv-t3mt4-naive">?</span>
-      <span class="note"> &nbsp;← also wrong; it's −offset − return delay</span><br>
-      <span class="note">We don't know how long each leg takes — the one-way delay is unknown!</span>
+      <span class="note"> &nbsp;← also not pure offset; it's offset − return delay</span><br>
+      <span class="note">Each measurement mixes the offset we want with an unknown one-way delay we can't measure!</span>
     </div>
   </div>
   <div class="calc-row" id="cr-offset">
-    <div class="calc-row-label">The trick — average both directions so unknown delays cancel out</div>
+    <div class="calc-row-label">The trick — add both directions so the unknown delays cancel</div>
     <div class="calc-row-formula">
-      offset <span class="eq">=</span> ((t2 − t1) + (t3 − t4)) / 2<br>
-      <span class="eq">=</span> (<span class="num" id="cv-t2mt1">?</span> + <span class="num" id="cv-t3mt4">?</span>) / 2
+      <span class="note">What each measurement really contains:</span><br>
+      &nbsp; (t2 − t1) <span class="eq">=</span> offset <span class="eq">+</span> delay→<br>
+      &nbsp; (t3 − t4) <span class="eq">=</span> offset <span class="eq">−</span> delay←<br><br>
+      <span class="note">Add them together:</span><br>
+      &nbsp; (t2 − t1) + (t3 − t4) <span class="eq">=</span> (offset <span class="eq">+</span> delay→) <span class="eq">+</span> (offset <span class="eq">−</span> delay←)<br>
+      <span class="note">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;= 2·offset + <s>delay→</s> − <s>delay←</s> &nbsp; ← delays cancel when equal!</span><br>
+      <span class="note">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;= 2·offset &nbsp; (when delay→ = delay←)</span><br><br>
+      <span class="note">The offsets ADD UP (both +offset), while the delays have opposite signs (+delay→, −delay←) and cancel! Divide by 2:</span><br>
+      &nbsp; offset <span class="eq">=</span> ((t2 − t1) + (t3 − t4)) / 2<br>
+      &nbsp; <span class="eq">=</span> (<span class="num" id="cv-t2mt1">?</span> + <span class="num" id="cv-t3mt4">?</span>) / 2
       <span class="eq">=</span> <span class="result" id="cv-offset">?</span>
-      <br><span class="note">Forward difference (offset + delay→) and reverse (−offset − delay←) are averaged.<br>If delays are symmetric, they cancel perfectly and we get the true offset.</span>
+      <br><br><span class="note">This is exact when delay→ = delay←. Any asymmetry causes error = (delay→ − delay←) / 2.</span>
     </div>
   </div>
   <div class="calc-row" id="cr-rtt">
@@ -671,8 +679,8 @@ function revealCalc() {
           setNarration('3', 'purple', 'The problem: clock differences include delay',
             '(t2 − t1) = offset + network delay. We can\'t separate them with one measurement alone.');
         } else if (id === 'cr-offset') {
-          setNarration('3', 'purple', 'The trick: average both directions',
-            'Forward delay and return delay cancel when averaged — giving us the offset. This works perfectly when delays are symmetric.');
+          setNarration('3', 'purple', 'The trick: delays have opposite signs and cancel',
+            'Forward gives (offset + delay→), reverse gives (offset − delay←). The offsets add up to 2·offset while the delays cancel! Divide by 2 → pure offset.');
         } else if (id === 'cr-rtt') {
           setNarration('3', 'purple', 'RTT: a confidence measure, not an input',
             'The round-trip time isn\'t used in the offset formula. It tells us how <em>uncertain</em> our estimate could be (max error = RTT/2).');
